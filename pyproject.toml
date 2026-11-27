@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "painfree-caregraph"
+version = "0.1.0"
+description = "Local-first personal health journal and multi-hop memory graph powered by Relate"
+requires-python = ">=3.10"
+dependencies = ["relate-db>=0.1.0", "mcp>=2.0.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

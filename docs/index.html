@@ -1,0 +1,678 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PainFree CareGraph — Browser-Only Relate WASM Demo</title>
+  <style>
+    :root {
+      --bg: #f4f7f9; --card: #ffffff; --soft: #f8fafc; --border: #e2e8f0;
+      --text: #0f172a; --muted: #64748b; --teal: #0d9488;
+      --rose: #e11d48; --rose-soft: #ffe4e6; --amber: #d97706; --amber-soft: #fef3c7;
+      --indigo: #4f46e5; --indigo-soft: #e0e7ff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { background: #fff; border-bottom: 1px solid var(--border); padding: 14px 28px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #0d9488, #14b8a6); color: #fff; display: grid; place-items: center; font-weight: 800; }
+    header h1 { margin: 0; font-size: 1.08rem; }
+    .sub { font-size: 0.78rem; color: var(--muted); }
+    .btn { background: var(--teal); color: #fff; border: none; border-radius: 10px; padding: 9px 16px; font-weight: 600; cursor: pointer; font-size: 0.86rem; }
+    .btn:hover { filter: brightness(0.95); }
+    .btn-ghost { background: #fff; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px; font-size: 0.8rem; text-decoration: none; cursor: pointer; font-weight: 500; }
+    .btn-ghost:hover { background: var(--soft); }
+    .summary-strip { max-width: 1240px; margin: 18px auto 0; padding: 0 24px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 820px) { .summary-strip { grid-template-columns: repeat(2, 1fr); } }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 13px 16px; }
+    .stat-label { font-size: 0.74rem; color: var(--muted); font-weight: 600; }
+    .stat-val { font-size: 1.22rem; font-weight: 700; margin-top: 2px; }
+    main { max-width: 1240px; margin: 16px auto 32px; padding: 0 24px; display: grid; grid-template-columns: 390px 1fr; gap: 18px; }
+    @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(15,23,42,0.04); }
+    .card h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    label { display: block; font-size: 0.76rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    textarea, input { width: 100%; background: var(--soft); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; font-size: 0.88rem; margin-bottom: 10px; font-family: inherit; }
+    .mood-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
+    .mood-btn { background: var(--soft); border: 1px solid var(--border); border-radius: 10px; padding: 7px 4px; cursor: pointer; text-align: center; font-size: 0.72rem; color: var(--muted); }
+    .mood-btn span { display: block; font-size: 1.25rem; margin-bottom: 1px; }
+    .mood-btn.active { background: #ccfbf1; border-color: var(--teal); color: var(--text); font-weight: 700; }
+    .tag-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .tag-btn { padding: 5px 10px; border-radius: 999px; font-size: 0.76rem; cursor: pointer; background: var(--soft); border: 1px solid var(--border); color: var(--text); }
+    .tag-btn.active { background: var(--teal); color: #fff; border-color: var(--teal); font-weight: 600; }
+    .heatmap { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin-bottom: 10px; }
+    @media (max-width: 600px) { .heatmap { grid-template-columns: repeat(6, 1fr); } }
+    .tile { aspect-ratio: 1; border-radius: 8px; display: grid; place-items: center; font-size: 0.72rem; font-weight: 700; cursor: pointer; border: 2px solid transparent; color: #fff; }
+    .tile.selected { border-color: var(--text); transform: scale(1.06); }
+    .tile.good { background: #22c55e; }
+    .tile.mid { background: #f59e0b; }
+    .tile.low { background: #f43f5e; }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+    .chip { padding: 6px 12px; border-radius: 999px; font-size: 0.8rem; cursor: pointer; background: var(--soft); border: 1px solid var(--border); font-weight: 500; }
+    .chip.active { background: var(--teal); color: #fff; border-color: var(--teal); font-weight: 600; }
+    .insight { border-radius: 12px; padding: 11px 13px; margin-bottom: 9px; font-size: 0.86rem; background: var(--indigo-soft); border-left: 4px solid var(--indigo); }
+    .insight.trig { background: var(--amber-soft); border-left-color: var(--amber); }
+    .insight.warn { background: var(--rose-soft); border-left-color: var(--rose); }
+    .insight.good { background: #dcfce7; border-left-color: #16a34a; }
+    .entry-card { border: 1px solid var(--border); background: var(--soft); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; font-size: 0.84rem; }
+    .muted { color: var(--muted); font-size: 0.8rem; }
+    #graphWrap { position: relative; }
+    #graphBox { width: 100%; height: 340px; background: #fbfdfe; border: 1px solid var(--border); border-radius: 12px; }
+    #tooltip { position: absolute; display: none; pointer-events: none; z-index: 20; background: #0f172a; color: #fff; border-radius: 8px; padding: 8px 11px; font-size: 0.76rem; max-width: 240px; }
+    .legend { display: flex; gap: 14px; font-size: 0.75rem; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+    details { margin-top: 10px; font-size: 0.8rem; color: var(--muted); }
+    pre { background: var(--soft); border: 1px solid var(--border); border-radius: 10px; padding: 10px; overflow-x: auto; color: var(--text); font-size: 0.76rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">P</div>
+      <div>
+        <h1>PainFree CareGraph</h1>
+        <div class="sub">Zero-backend Relate WASM health graph · 100% in your browser</div>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span id="wasmBadge" class="sub">Loading on-device engine...</span>
+      <button id="resetBtn" class="btn-ghost" type="button">Reset Demo</button>
+      <a href="https://github.com/Lainholic/painfree-caregraph" target="_blank" rel="noopener" class="btn-ghost">GitHub</a>
+    </div>
+  </header>
+
+  <section class="summary-strip">
+    <div class="stat-card"><div class="stat-label">Engine &amp; Storage</div><div id="kpiMode" class="stat-val">Relate WASM</div></div>
+    <div class="stat-card"><div class="stat-label">Logged Days / Avg Sleep</div><div id="kpiSleep" class="stat-val">-</div></div>
+    <div class="stat-card"><div class="stat-label">Viewing Symptom</div><div id="kpiSym" class="stat-val">Tinnitus</div></div>
+    <div class="stat-card"><div class="stat-label">Health Cautions</div><div id="kpiCautions" class="stat-val">-</div></div>
+  </section>
+
+  <main>
+    <section>
+      <div class="card">
+        <h2>Quick Check-in</h2>
+        <label for="epDate">Date</label>
+        <input type="date" id="epDate" value="2026-11-24" />
+        <label>How do you feel?</label>
+        <div id="moodRow" class="mood-row">
+          <button type="button" class="mood-btn" data-val="2"><span>😫</span>Rough</button>
+          <button type="button" class="mood-btn active" data-val="4"><span>😕</span>Low</button>
+          <button type="button" class="mood-btn" data-val="6"><span>😐</span>Okay</button>
+          <button type="button" class="mood-btn" data-val="8"><span>🙂</span>Good</button>
+          <button type="button" class="mood-btn" data-val="9"><span>😊</span>Great</button>
+        </div>
+        <label>Quick tags (optional)</label>
+        <div id="quickTags" class="tag-grid"></div>
+        <label for="epNote">Note (EN / KO)</label>
+        <textarea id="epNote" rows="2">Slept 4.5h, coffee, loud tinnitus 8/10, took ibuprofen</textarea>
+        <button id="addEpBtn" class="btn" style="width:100%;">Save Entry</button>
+        <div id="addStatus" class="muted" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>Search Memory (EN / KO)</h2>
+        <div style="display:flex; gap:6px; margin-bottom:10px;">
+          <input type="text" id="searchInput" placeholder="e.g. 귀 울림, tinnitus, coffee, ibuprofen" style="margin-bottom:0;" />
+          <button id="searchBtn" class="btn-ghost" type="button">Find</button>
+        </div>
+        <div id="searchMeta" class="muted" style="margin-bottom:6px;"></div>
+        <div id="searchResults"></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="card">
+        <h2>Health Heatmap <span class="muted">(Green = Good · Amber = Mild · Rose = Flare-up)</span></h2>
+        <div id="heatmap" class="heatmap"></div>
+        <div id="dayDetail" class="muted">Tap any day tile to inspect that day's Relate Episode.</div>
+      </div>
+
+      <div class="card">
+        <h2>Connection Map <span id="queryTiming" class="muted"></span></h2>
+        <div id="chips" class="chips"></div>
+        <div id="graphWrap">
+          <svg id="graphBox" viewBox="0 0 820 340"></svg>
+          <div id="tooltip"></div>
+        </div>
+        <div class="legend">
+          <span><i class="dot" style="background:#d97706"></i>Trigger</span>
+          <span><i class="dot" style="background:#4f46e5"></i>Low Sleep</span>
+          <span><i class="dot" style="background:#0284c7"></i>Episode</span>
+          <span><i class="dot" style="background:#e11d48"></i>Symptom / Caution</span>
+          <span><i class="dot" style="background:#0d9488"></i>Care / Med</span>
+        </div>
+        <details>
+          <summary>Under the hood (Live Relate WASM Cypher evidence)</summary>
+          <pre id="cypherOut">Loading...</pre>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2>What May Be Affecting You</h2>
+        <div id="cautionBox"></div>
+        <div id="patternBox"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const STORAGE_KEY = "painfree_caregraph_wasm_v2";
+    const QUICK_TAGS = [
+      { label: "👂 Tinnitus", text: "tinnitus 7/10" },
+      { label: "🤕 Headache", text: "headache 6/10" },
+      { label: "💆 Neck Pain", text: "neck pain 6/10" },
+      { label: "🤢 Indigestion", text: "indigestion 6/10" },
+      { label: "☕ Coffee", text: "coffee" },
+      { label: "💻 Overwork", text: "overwork" },
+      { label: "💊 Ibuprofen", text: "ibuprofen" },
+      { label: "🌿 Magnesium", text: "magnesium" },
+      { label: "🧘 Rest", text: "rest" },
+    ];
+
+    const SEED_ENTRIES = [
+      { date: "2026-11-10", sleep: 7.5, cond: 8, note: "Slept 7.5h, condition 8/10, stretching, feeling steady." },
+      { date: "2026-11-11", sleep: 4.5, cond: 4, note: "Slept 4.5h, overwork deadline, coffee x3, neck pain 8/10." },
+      { date: "2026-11-12", sleep: 5.0, cond: 4, note: "Slept 5.0h, tinnitus 9/10 and headache 7/10, took ibuprofen and rest." },
+      { date: "2026-11-13", sleep: 6.5, cond: 6, note: "Slept 6.5h, indigestion 5/10 after ibuprofen, warm compress." },
+      { date: "2026-11-14", sleep: 8.0, cond: 8, note: "Slept 8.0h, magnesium and rest, tinnitus 3/10, condition 8/10." },
+      { date: "2026-11-15", sleep: 7.5, cond: 7, note: "Slept 7.5h, physical therapy, neck pain 3/10." },
+      { date: "2026-11-16", sleep: 5.0, cond: 5, note: "Slept 5.0h, rain and low pressure, coffee, headache 6/10." },
+      { date: "2026-11-17", sleep: 5.5, cond: 5, note: "Slept 5.5h, tinnitus 7/10, neck pain 6/10, took magnesium." },
+      { date: "2026-11-18", sleep: 7.5, cond: 8, note: "Slept 7.5h, rest and magnesium, condition 8/10." },
+      { date: "2026-11-19", sleep: 8.0, cond: 8, note: "Slept 8.0h, condition 8/10, steady day." },
+      { date: "2026-11-20", sleep: 4.5, cond: 4, note: "Slept 4.5h, overwork and coffee, neck pain 7/10." },
+      { date: "2026-11-21", sleep: 5.0, cond: 4, note: "Slept 5.0h, loud tinnitus 8/10, took ibuprofen." },
+      { date: "2026-11-22", sleep: 6.0, cond: 5, note: "Slept 6.0h, indigestion 6/10, skipped meal, rest." },
+      { date: "2026-11-23", sleep: 4.8, cond: 5, note: "Slept 4.8h, late overwork and coffee, mild headache 5/10." },
+    ];
+
+    const SYMPTOM_RULES = [
+      { name: "Tinnitus", kws: ["tinnitus", "ear ringing", "이명", "귀울림", "귀 울림", "귀먹먹"], aliases: "tinnitus ear ringing 이명 귀울림 귀 울림" },
+      { name: "Headache", kws: ["headache", "migraine", "두통", "편두통", "머리가 아", "머리 아"], aliases: "headache migraine 두통 편두통" },
+      { name: "Neck & Shoulder Pain", kws: ["neck pain", "shoulder pain", "목 통증", "어깨 통증", "어깨 결림", "목결림"], aliases: "neck shoulder pain 목 통증 어깨 결림" },
+      { name: "Indigestion", kws: ["indigestion", "heartburn", "소화불량", "속쓰림", "속이 쓰", "위통"], aliases: "indigestion heartburn 소화불량 속쓰림" },
+    ];
+    const TRIGGER_RULES = [
+      { name: "Caffeine", kws: ["coffee", "caffeine", "espresso", "커피", "카페인"], aliases: "coffee caffeine 커피 카페인" },
+      { name: "Overwork", kws: ["overwork", "overtime", "야근", "과로"], aliases: "overwork 야근 과로" },
+      { name: "Rain / Low Pressure", kws: ["rain", "low pressure", "비가", "저기압", "장마"], aliases: "rain low pressure 비 저기압" },
+      { name: "Skipped Meal", kws: ["skipped meal", "공복", "식사 거름"], aliases: "skipped meal 공복" },
+    ];
+    const CARE_RULES = [
+      { name: "Ibuprofen (NSAID)", kws: ["ibuprofen", "advil", "nsaid", "이부프로펜", "소염진통제"], aliases: "ibuprofen nsaid 이부프로펜" },
+      { name: "Magnesium", kws: ["magnesium", "마그네슘"], aliases: "magnesium 마그네슘" },
+      { name: "Physical Therapy", kws: ["physical therapy", "stretching", "물리치료", "스트레칭"], aliases: "physical therapy stretching 물리치료 스트레칭" },
+      { name: "Warm Compress / Rest", kws: ["rest", "warm compress", "휴식", "온찜질"], aliases: "rest warm compress 휴식 온찜질" },
+    ];
+
+    const EN_NEG = /(?:^|\b)(?:no|without|not|did not|didn't|never)\s+(?:(?:take|taking|have|having|drink|drinking)\s+)?$/;
+    const KO_NEG = /^[은는이가을를도]?\s*(?:없음|없고|없다|안\s*함|안\s*먹|안먹|복용\s*안|하지\s*않)/;
+
+    let db = null;
+    let activeSym = "Tinnitus";
+    let selectedCondition = 4;
+    const selectedTags = new Set();
+    let userEntries = [];
+    let hasFulltext = false;
+
+    function el(tag, cls, txt) {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (txt != null) n.textContent = String(txt);
+      return n;
+    }
+
+    function execCypher(q, params = null) {
+      const res = JSON.parse(db.execute(q, params ? JSON.stringify(params) : null));
+      if (res.error) throw new Error(res.error.message || JSON.stringify(res.error));
+      return res;
+    }
+
+    function rowsOf(q, params = null) {
+      return execCypher(q, params).rows || [];
+    }
+
+    function findUnnegated(low, kw) {
+      const isAscii = /^[a-z0-9\s\-]+$/.test(kw);
+      const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = isAscii ? new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "g") : new RegExp(escaped, "g");
+      let m;
+      while ((m = re.exec(low)) !== null) {
+        const pre = low.slice(Math.max(0, m.index - 20), m.index);
+        const suf = low.slice(m.index + m[0].length, m.index + m[0].length + 14);
+        if (EN_NEG.test(pre) || KO_NEG.test(suf)) continue;
+        return m;
+      }
+      return null;
+    }
+
+    function extractSeverity(low, endIdx, defVal) {
+      const win = low.slice(endIdx, endIdx + 14);
+      const m = win.match(/^\s*[:=]?\s*(\d{1,2})(?!\d|\s*(?:h|hr|hrs|시간))\s*(?:\/10|점)?/);
+      if (m) {
+        const v = Number(m[1]);
+        if (v >= 1 && v <= 10) return v;
+      }
+      return defVal;
+    }
+
+    function ingestEntry(entry) {
+      const d = entry.date;
+      const note = entry.note;
+      const low = note.toLowerCase();
+      const dt = new Date(d + "T00:00:00Z");
+      const prevD = new Date(dt.getTime() - 86400000).toISOString().slice(0, 10);
+      const nextD = new Date(dt.getTime() + 86400000).toISOString().slice(0, 10);
+
+      const mSleep = low.match(/(?:slept|sleep|수면|잠)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|시간)/);
+      const sleepH = entry.sleep != null ? Number(entry.sleep) : (mSleep ? Number(mSleep[1]) : 6.0);
+      const cond = entry.cond != null ? Number(entry.cond) : 6;
+
+      const syms = [];
+      const trigs = [];
+      const cares = [];
+      const aliases = [];
+
+      for (const r of SYMPTOM_RULES) {
+        for (const kw of r.kws) {
+          const m = findUnnegated(low, kw);
+          if (m) {
+            syms.push({ name: r.name, sev: extractSeverity(low, m.index + m[0].length, 6) });
+            aliases.push(r.aliases);
+            break;
+          }
+        }
+      }
+      for (const r of TRIGGER_RULES) {
+        if (r.kws.some(kw => findUnnegated(low, kw))) {
+          trigs.push(r.name);
+          aliases.push(r.aliases);
+        }
+      }
+      for (const r of CARE_RULES) {
+        if (r.kws.some(kw => findUnnegated(low, kw))) {
+          cares.push(r.name);
+          aliases.push(r.aliases);
+        }
+      }
+
+      execCypher(
+        "MERGE (e:Episode {date: $d}) SET e.sleep_hours = $sh, e.condition = $c, e.raw_note = $note, e.search_terms = $st",
+        { d, sh: sleepH, c: cond, note, st: aliases.join(" ") }
+      );
+      execCypher("MATCH (p:Episode {date: $pd}), (c:Episode {date: $d}) MERGE (p)-[:NEXT_DAY]->(c)", { pd: prevD, d });
+      execCypher("MATCH (c:Episode {date: $d}), (n:Episode {date: $nd}) MERGE (c)-[:NEXT_DAY]->(n)", { d, nd: nextD });
+
+      execCypher("MATCH (e:Episode {date: $d})-[r:HAS_STATE]->(:State) DELETE r", { d });
+      if (sleepH < 6.0) {
+        execCypher("MATCH (e:Episode {date: $d}) MERGE (st:State {name: 'Low Sleep (<6h)'}) MERGE (e)-[:HAS_STATE]->(st)", { d });
+      }
+      for (const s of syms) {
+        execCypher("MATCH (e:Episode {date: $d}) MERGE (s:Symptom {name: $n}) MERGE (e)-[r:HAS_SYMPTOM]->(s) SET r.severity = $sev", { d, n: s.name, sev: s.sev });
+      }
+      for (const t of trigs) {
+        execCypher("MATCH (e:Episode {date: $d}) MERGE (t:Trigger {name: $n}) MERGE (e)-[:HAS_TRIGGER]->(t)", { d, n: t });
+      }
+      for (const c of cares) {
+        execCypher("MATCH (e:Episode {date: $d}) MERGE (c:Care {name: $n}) MERGE (e)-[:USED_CARE]->(c)", { d, n: c });
+      }
+    }
+
+    function showTip(ev, title, body) {
+      const tip = document.getElementById("tooltip");
+      const wrap = document.getElementById("graphWrap").getBoundingClientRect();
+      tip.replaceChildren();
+      tip.appendChild(el("strong", "", title));
+      if (body) tip.appendChild(el("div", "", body));
+      tip.style.display = "block";
+      tip.style.left = `${Math.min(wrap.width - 250, Math.max(8, ev.clientX - wrap.left + 12))}px`;
+      tip.style.top = `${Math.max(8, ev.clientY - wrap.top - 12)}px`;
+    }
+    function hideTip() { document.getElementById("tooltip").style.display = "none"; }
+
+    function refreshUI() {
+      try {
+        const t0 = performance.now();
+        const syms = rowsOf("MATCH (e:Episode)-[r:HAS_SYMPTOM]->(s:Symptom) RETURN s.name AS name, count(DISTINCT e) AS cnt ORDER BY cnt DESC");
+        if (syms.length && !syms.some(s => s.name === activeSym)) activeSym = syms[0].name;
+        const chips = document.getElementById("chips");
+        chips.replaceChildren();
+        for (const s of syms) {
+          const c = el("span", `chip ${s.name === activeSym ? "active" : ""}`, `${s.name} · ${s.cnt}d`);
+          c.addEventListener("click", () => { activeSym = s.name; refreshUI(); });
+          chips.appendChild(c);
+        }
+
+        const eps = rowsOf("MATCH (e:Episode) RETURN e.date AS date, e.sleep_hours AS sleep, e.condition AS cond, e.raw_note AS note ORDER BY e.date ASC");
+        const avgRows = rowsOf("MATCH (e:Episode) RETURN count(e) AS cnt, round(avg(e.sleep_hours)*10)/10 AS avg_sleep");
+        document.getElementById("kpiSleep").textContent = avgRows[0] ? `${avgRows[0].cnt}d · ${avgRows[0].avg_sleep}h` : "-";
+        document.getElementById("kpiSym").textContent = activeSym;
+
+        const hm = document.getElementById("heatmap");
+        const detail = document.getElementById("dayDetail");
+        hm.replaceChildren();
+        for (const e of eps) {
+          const cVal = e.cond != null ? e.cond : 6;
+          const cls = cVal >= 7 ? "good" : (cVal >= 5 ? "mid" : "low");
+          const tile = el("div", `tile ${cls}`, e.date.slice(8));
+          tile.title = `${e.date} · Condition ${cVal}/10`;
+          tile.addEventListener("click", () => {
+            document.querySelectorAll(".tile").forEach(x => x.classList.remove("selected"));
+            tile.classList.add("selected");
+            detail.replaceChildren();
+            detail.appendChild(el("strong", "", `${e.date} `));
+            detail.appendChild(document.createTextNode(`(Sleep ${e.sleep ?? "-"}h · Condition ${cVal}/10) — ${e.note}`));
+          });
+          hm.appendChild(tile);
+        }
+
+        const cautions = rowsOf(
+          "MATCH (e:Episode)-[:USED_CARE|HAS_TRIGGER]->(c)-[cw:CAUTION_WITH]->(s:Symptom {name: $sym}) RETURN DISTINCT c.name AS care, s.name AS sym, cw.reason AS reason, e.date AS d ORDER BY e.date DESC",
+          { sym: activeSym }
+        );
+        document.getElementById("kpiCautions").textContent = `${cautions.length} Alerts`;
+        const cBox = document.getElementById("cautionBox");
+        cBox.replaceChildren();
+        for (const c of cautions) {
+          const a = el("div", "insight warn");
+          a.appendChild(el("strong", "", `Caution: ${c.care} & ${c.sym}`));
+          a.appendChild(document.createTextNode(` — ${c.reason} (${c.d})`));
+          cBox.appendChild(a);
+        }
+
+        const multi = rowsOf(
+          "MATCH (t:Trigger)<-[:HAS_TRIGGER]-(prev:Episode)-[:NEXT_DAY]->(curr:Episode)-[r:HAS_SYMPTOM]->(s:Symptom {name: $sym}) RETURN t.name AS prior_trigger, prev.date AS prev_date, curr.date AS sym_date, r.severity AS sev ORDER BY curr.date DESC",
+          { sym: activeSym }
+        );
+        const sleepContrast = rowsOf(
+          "MATCH (prev:Episode)-[:NEXT_DAY]->(curr:Episode) WHERE prev.sleep_hours IS NOT NULL OPTIONAL MATCH (curr)-[r:HAS_SYMPTOM]->(s:Symptom {name: $sym}) RETURN prev.sleep_hours < 6.0 AS low_s, count(DISTINCT curr) AS tot, count(DISTINCT CASE WHEN r IS NOT NULL AND r.severity >= 5 THEN curr END) AS hits",
+          { sym: activeSym }
+        );
+        const helpful = rowsOf(
+          "MATCH (c:Care)<-[:USED_CARE]-(prev:Episode)-[:NEXT_DAY]->(curr:Episode) WHERE prev.condition IS NOT NULL AND curr.condition IS NOT NULL RETURN c.name AS care, count(DISTINCT curr) AS n, round(avg(curr.condition - prev.condition)*10)/10 AS delta ORDER BY delta DESC LIMIT 2"
+        );
+
+        const pBox = document.getElementById("patternBox");
+        pBox.replaceChildren();
+        const lowRow = sleepContrast.find(x => x.low_s);
+        const normRow = sleepContrast.find(x => !x.low_s);
+        if (lowRow && normRow && lowRow.tot > 0 && normRow.tot > 0) {
+          const lr = Math.round((lowRow.hits / lowRow.tot) * 100);
+          const nr = Math.round((normRow.hits / normRow.tot) * 100);
+          const card = el("div", "insight");
+          card.appendChild(el("strong", "", `Sleep Contrast (${activeSym})`));
+          card.appendChild(document.createTextNode(` — After <6h sleep: ${lr}% (${lowRow.hits}/${lowRow.tot}d) vs >=6h sleep: ${nr}% (${normRow.hits}/${normRow.tot}d).`));
+          pBox.appendChild(card);
+        }
+        for (const m of multi.slice(0, 5)) {
+          const card = el("div", "insight trig");
+          card.appendChild(el("strong", "", `${m.prior_trigger} on ${m.prev_date}`));
+          card.appendChild(document.createTextNode(` → ${activeSym} (${m.sev}/10) on ${m.sym_date}.`));
+          pBox.appendChild(card);
+        }
+        for (const h of helpful.filter(x => x.delta > 0)) {
+          const card = el("div", "insight good");
+          card.appendChild(el("strong", "", `Recovery Care: ${h.care}`));
+          card.appendChild(document.createTextNode(` — Next-day condition improved by +${h.delta} on average (${h.n} transitions).`));
+          pBox.appendChild(card);
+        }
+        if (!pBox.children.length && !cautions.length) pBox.appendChild(el("div", "muted", "No patterns detected yet for this symptom."));
+
+        // Graph snapshot includes BOTH multi-hop NEXT_DAY chains AND standalone same-day symptom episodes
+        const epRows = rowsOf(
+          "MATCH (curr:Episode)-[r:HAS_SYMPTOM]->(s:Symptom {name: $sym}) RETURN curr.date AS cdate, curr.sleep_hours AS csleep, r.severity AS sev ORDER BY curr.date DESC LIMIT 5",
+          { sym: activeSym }
+        );
+        const nodes = new Map();
+        const edges = [];
+        const seenE = new Set();
+        const addN = (id, label, col, type) => { if (!nodes.has(id)) nodes.set(id, { id, label, col, type }); };
+        const addE = (s, t, color, label, dashed = false) => {
+          const k = `${s}->${t}:${label}`;
+          if (!seenE.has(k)) { seenE.add(k); edges.push({ s, t, color, label, dashed }); }
+        };
+
+        if (epRows.length) {
+          addN(`s:${activeSym}`, activeSym, 600, "Symptom");
+          const cDates = epRows.map(r => r.cdate);
+          for (const r of epRows) {
+            const cid = `c:${r.cdate}`;
+            addN(cid, `${r.cdate.slice(5)} (${r.csleep}h)`, 435, "CurrEp");
+            addE(cid, `s:${activeSym}`, "#e11d48", `${r.sev}/10`);
+          }
+          const prevRows = rowsOf(
+            "MATCH (prev:Episode)-[:NEXT_DAY]->(curr:Episode)-[:HAS_SYMPTOM]->(s:Symptom {name: $sym}) WHERE curr.date IN $dates OPTIONAL MATCH (prev)-[:HAS_TRIGGER]->(t:Trigger) OPTIONAL MATCH (prev)-[:HAS_STATE]->(st:State) RETURN prev.date AS pdate, prev.sleep_hours AS psleep, curr.date AS cdate, t.name AS trig, st.name AS stname",
+            { sym: activeSym, dates: cDates }
+          );
+          for (const r of prevRows) {
+            const pid = `p:${r.pdate}`;
+            addN(pid, `${r.pdate.slice(5)} (${r.psleep}h)`, 270, "PrevEp");
+            addE(pid, `c:${r.cdate}`, "#0284c7", "NEXT_DAY");
+            if (r.trig) { addN(`t:${r.trig}`, r.trig, 105, "Trigger"); addE(`t:${r.trig}`, pid, "#d97706", "trigger"); }
+            if (r.stname) { addN(`st:${r.stname}`, r.stname, 105, "State"); addE(`st:${r.stname}`, pid, "#4f46e5", "state"); }
+          }
+          const currExtras = rowsOf(
+            "MATCH (curr:Episode) WHERE curr.date IN $dates OPTIONAL MATCH (curr)-[:HAS_TRIGGER]->(t:Trigger) OPTIONAL MATCH (curr)-[:USED_CARE]->(c:Care) RETURN curr.date AS cdate, t.name AS trig, c.name AS care",
+            { dates: cDates }
+          );
+          for (const r of currExtras) {
+            if (r.trig) { addN(`t:${r.trig}`, r.trig, 105, "Trigger"); addE(`t:${r.trig}`, `c:${r.cdate}`, "#d97706", "same-day trigger"); }
+            if (r.care) { addN(`m:${r.care}`, r.care, 735, "Care"); addE(`c:${r.cdate}`, `m:${r.care}`, "#0d9488", "used"); }
+          }
+          for (const c of cautions) {
+            if (nodes.has(`m:${c.care}`)) addE(`m:${c.care}`, `s:${activeSym}`, "#e11d48", "CAUTION", true);
+          }
+        }
+
+        const svg = document.getElementById("graphBox");
+        svg.replaceChildren();
+        const cols = { Left: [], PrevEp: [], CurrEp: [], Symptom: [], Care: [] };
+        for (const n of nodes.values()) {
+          if (n.type === "Trigger" || n.type === "State") cols.Left.push(n);
+          else cols[n.type].push(n);
+        }
+        for (const arr of Object.values(cols)) {
+          arr.sort((a, b) => a.label.localeCompare(b.label));
+          arr.forEach((n, i) => { n.x = n.col; n.y = Math.round((340 / (arr.length + 1)) * (i + 1)); });
+        }
+
+        const edgeEls = [];
+        const nodeEls = new Map();
+        for (const e of edges) {
+          const a = nodes.get(e.s), b = nodes.get(e.t);
+          if (!a || !b) continue;
+          const dx = (b.x - a.x) * 0.45;
+          const p = document.createElementNS(SVG_NS, "path");
+          p.setAttribute("d", `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`);
+          p.setAttribute("fill", "none"); p.setAttribute("stroke", e.color);
+          p.setAttribute("stroke-width", e.label === "NEXT_DAY" || e.dashed ? "2.4" : "1.6");
+          if (e.dashed) p.setAttribute("stroke-dasharray", "5,4");
+          p.setAttribute("opacity", "0.85");
+          p.addEventListener("mousemove", (ev) => showTip(ev, `${a.label} → ${b.label}`, e.label));
+          p.addEventListener("mouseleave", hideTip);
+          svg.appendChild(p);
+          edgeEls.push({ p, e });
+        }
+
+        function highlight(nid) {
+          const linked = new Set([nid]);
+          for (const { p, e } of edgeEls) {
+            const hit = e.s === nid || e.t === nid;
+            p.setAttribute("opacity", hit ? "1" : "0.15");
+            if (hit) { linked.add(e.s); linked.add(e.t); }
+          }
+          for (const [id, g] of nodeEls.entries()) g.setAttribute("opacity", linked.has(id) ? "1" : "0.25");
+        }
+        function clearHi() {
+          for (const { p } of edgeEls) p.setAttribute("opacity", "0.85");
+          for (const g of nodeEls.values()) g.setAttribute("opacity", "1");
+        }
+
+        const nCol = { Trigger: "#d97706", State: "#4f46e5", PrevEp: "#0284c7", CurrEp: "#0284c7", Symptom: "#e11d48", Care: "#0d9488" };
+        for (const n of nodes.values()) {
+          const g = document.createElementNS(SVG_NS, "g");
+          g.addEventListener("mousemove", (ev) => { highlight(n.id); showTip(ev, n.label, n.type); });
+          g.addEventListener("mouseleave", () => { clearHi(); hideTip(); });
+          const c = document.createElementNS(SVG_NS, "circle");
+          c.setAttribute("cx", n.x); c.setAttribute("cy", n.y); c.setAttribute("r", n.type === "Symptom" ? 13 : 10);
+          c.setAttribute("fill", nCol[n.type] || "#64748b"); c.setAttribute("stroke", "#fff"); c.setAttribute("stroke-width", "2");
+          const tx = document.createElementNS(SVG_NS, "text");
+          tx.setAttribute("x", n.x); tx.setAttribute("y", n.y + 23); tx.setAttribute("fill", "#1e293b");
+          tx.setAttribute("font-size", "11"); tx.setAttribute("font-weight", "600"); tx.setAttribute("text-anchor", "middle");
+          tx.textContent = n.label;
+          g.appendChild(c); g.appendChild(tx);
+          svg.appendChild(g);
+          nodeEls.set(n.id, g);
+        }
+
+        const elapsed = (performance.now() - t0).toFixed(1);
+        document.getElementById("queryTiming").textContent = `(Cypher ran in ${elapsed} ms)`;
+        document.getElementById("cypherOut").textContent = JSON.stringify({ elapsed_ms: Number(elapsed), fulltext_index: hasFulltext, multi_hop_paths: multi.slice(0, 6), sleep_contrast: sleepContrast }, null, 2);
+      } catch (err) {
+        document.getElementById("cypherOut").textContent = "Query error: " + err.message;
+      }
+    }
+
+    function runSearch() {
+      if (!db) return;
+      const q = document.getElementById("searchInput").value.trim();
+      const box = document.getElementById("searchResults");
+      const meta = document.getElementById("searchMeta");
+      box.replaceChildren();
+      meta.textContent = "";
+      if (!q) return;
+      const t0 = performance.now();
+      let hits = [];
+      let mode = "Cypher CONTAINS";
+      if (hasFulltext) {
+        try {
+          const clean = (q.match(/[A-Za-z0-9가-힣]+/g) || []).join(" ");
+          if (clean) {
+            hits = rowsOf(
+              "MATCH (e:Episode) SEARCH e IN (FULLTEXT INDEX ep_ft FOR $q LIMIT 8) SCORE AS sc RETURN e.date AS date, e.raw_note AS note, round(sc*100)/100 AS score",
+              { q: clean }
+            );
+            mode = "Relate FULLTEXT INDEX";
+          }
+        } catch (_err) {
+          hits = [];
+        }
+      }
+      if (!hits.length) {
+        hits = rowsOf(
+          "MATCH (e:Episode) WHERE toLower(coalesce(e.raw_note,'')) CONTAINS $ql OR toLower(coalesce(e.search_terms,'')) CONTAINS $ql RETURN e.date AS date, e.raw_note AS note ORDER BY e.date DESC LIMIT 8",
+          { ql: q.toLowerCase() }
+        );
+      }
+      meta.textContent = `${hits.length} match(es) via ${mode} (${(performance.now() - t0).toFixed(1)} ms)`;
+      if (!hits.length) {
+        box.appendChild(el("div", "muted", `No entries matching "${q}".`));
+        return;
+      }
+      for (const h of hits) {
+        const card = el("div", "entry-card");
+        card.appendChild(el("strong", "", h.date));
+        card.appendChild(el("div", "muted", h.note));
+        box.appendChild(card);
+      }
+    }
+
+    async function seedAndBuild(mod) {
+      db = new mod.RelateDb();
+      try {
+        execCypher("CREATE FULLTEXT INDEX ep_ft IF NOT EXISTS FOR (e:Episode) ON EACH [e.raw_note, e.search_terms]");
+        hasFulltext = true;
+      } catch (_err) {
+        hasFulltext = false;
+      }
+      for (const e of SEED_ENTRIES) ingestEntry(e);
+      for (const e of userEntries) ingestEntry(e);
+      execCypher(`
+        MERGE (c1:Care {name: 'Ibuprofen (NSAID)'})
+        MERGE (t1:Trigger {name: 'Caffeine'})
+        MERGE (s1:Symptom {name: 'Tinnitus'})
+        MERGE (s2:Symptom {name: 'Indigestion'})
+        MERGE (c1)-[:CAUTION_WITH {reason: 'High or frequent NSAID doses can aggravate tinnitus'}]->(s1)
+        MERGE (c1)-[:CAUTION_WITH {reason: 'NSAIDs can irritate gastric mucosa, especially on an empty stomach'}]->(s2)
+        MERGE (t1)-[:CAUTION_WITH {reason: 'Excessive caffeine may heighten auditory sensitivity and disrupt sleep'}]->(s1)
+      `);
+      document.getElementById("kpiMode").textContent = hasFulltext ? "WASM + FT Index" : "Relate WASM";
+      refreshUI();
+    }
+
+    let wasmMod = null;
+    async function boot() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) userEntries = JSON.parse(saved);
+      } catch (_e) { userEntries = []; }
+      try {
+        wasmMod = await import("https://cdn.jsdelivr.net/npm/@relate/relate-wasm@1.3.0/+esm");
+        await wasmMod.default();
+        await seedAndBuild(wasmMod);
+        document.getElementById("wasmBadge").textContent = "Ready (On-Device)";
+      } catch (err) {
+        document.getElementById("wasmBadge").textContent = "Load Error";
+        document.getElementById("cypherOut").textContent = "Init error: " + err.message;
+      }
+    }
+
+    document.querySelectorAll(".mood-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".mood-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedCondition = Number(btn.dataset.val);
+      });
+    });
+
+    const tagBox = document.getElementById("quickTags");
+    for (const t of QUICK_TAGS) {
+      const b = el("button", "tag-btn", t.label);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        if (selectedTags.has(t.text)) { selectedTags.delete(t.text); b.classList.remove("active"); }
+        else { selectedTags.add(t.text); b.classList.add("active"); }
+      });
+      tagBox.appendChild(b);
+    }
+
+    document.getElementById("addEpBtn").addEventListener("click", () => {
+      if (!db) return;
+      const d = document.getElementById("epDate").value;
+      const noteText = document.getElementById("epNote").value.trim();
+      const combined = [...selectedTags, ...(noteText ? [noteText] : [])].join(", ");
+      try {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error("Invalid date format.");
+        const dt = new Date(d + "T00:00:00Z");
+        if (Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== d) throw new Error("Invalid calendar date.");
+        if (!combined) throw new Error("Tap a tag or write a note first.");
+        const entry = { date: d, cond: selectedCondition, note: combined };
+        ingestEntry(entry);
+        userEntries = [...userEntries.filter(x => x.date !== d), entry];
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(userEntries)); } catch (_e) {}
+        document.getElementById("addStatus").textContent = `Saved check-in for ${d} (persisted in browser).`;
+        selectedTags.clear();
+        document.querySelectorAll(".tag-btn").forEach(b => b.classList.remove("active"));
+        refreshUI();
+      } catch (err) {
+        document.getElementById("addStatus").textContent = "Error: " + err.message;
+      }
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", async () => {
+      if (!wasmMod) return;
+      userEntries = [];
+      try { localStorage.removeItem(STORAGE_KEY); } catch (_e) {}
+      await seedAndBuild(wasmMod);
+      document.getElementById("addStatus").textContent = "Demo reset to 14-day sample dataset.";
+    });
+
+    document.getElementById("searchBtn").addEventListener("click", runSearch);
+    document.getElementById("searchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
+
+    boot();
+  </script>
+</body>
+</html>
