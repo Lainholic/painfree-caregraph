@@ -15,6 +15,16 @@ Flat health logs and isolated vector chunks miss delayed causal chains across da
 - **Recovery Pattern Analysis:** Aggregates next-day condition delta after `:Care` items (e.g., Magnesium, Rest, Physical Therapy)
 - **Bilingual Native Hybrid Search:** Combines Relate 1.3 `CREATE FULLTEXT INDEX` + `CREATE VECTOR INDEX` + Cypher 25 `SEARCH` for EN/KO queries without external servers
 
+## Live Screenshots
+
+| 30-Day Heatmap & Multi-Hop Insights | Ask CareGraph Agent (3-Step Relate Cypher Trace) |
+|---|---|
+| ![Dashboard & Insights](docs/screenshots/01_dashboard_insights.png) | ![Ask CareGraph Agent](docs/screenshots/02_agent_cypher_trace.png) |
+
+**Zero-Install Browser WASM Demo (`docs/index.html`) with Live Cypher Playground:**
+
+![Browser WASM Demo & Cypher Playground](docs/screenshots/03_wasm_cypher_playground.png)
+
 ## Architecture
 
 ```
@@ -82,11 +92,12 @@ python3 -m venv .venv
 **Exposed MCP Tools:**
 1. `log_health_entry(note, date?)` — Parse EN/KO free-text note and persist to `.rl`
 2. `search_health_memory(query, limit?)` — Hybrid `FULLTEXT` + `VECTOR` `SEARCH` over health episodes
-3. `get_recorded_symptoms()` — List recorded symptoms with episode counts and severity stats
-4. `trace_symptom(symptom_name)` — Multi-hop same-day, prior-day, sleep-contrast, and care-recovery insights
-5. `check_cautions()` — Detect `CAUTION_WITH` medication/trigger interaction paths within a realistic window
-6. `doctor_brief(days?)` — Clinician-ready summary scoped to the active calendar window
-7. `run_readonly_cypher(cypher)` — Arbitrary Cypher execution protected by Relate engine-level `read_only=True`
+3. `ask_caregraph_agent(question)` — Answer EN/KO natural-language health questions with a 3-step Relate Cypher trace (`SEARCH` -> `NEXT_DAY` -> `CAUTION_WITH`)
+4. `get_recorded_symptoms()` — List recorded symptoms with episode counts and severity stats
+5. `trace_symptom(symptom_name)` — Multi-hop same-day, prior-day, sleep-contrast, and care-recovery insights
+6. `check_cautions()` — Detect `CAUTION_WITH` medication/trigger interaction paths within a realistic window
+7. `doctor_brief(days?)` — Clinician-ready summary scoped to the active calendar window
+8. `run_readonly_cypher(cypher)` — Arbitrary Cypher execution protected by Relate engine-level `read_only=True`
 
 ## Tech Stack Statement
 

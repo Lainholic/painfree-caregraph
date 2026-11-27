@@ -95,6 +95,7 @@ def trace_symptom_patterns(conn: Any, symptom_name: str) -> dict[str, Any]:
         """
         MATCH (c:Care)<-[:USED_CARE]-(prev:Episode)-[:NEXT_DAY]->(curr:Episode)
         WHERE prev.condition IS NOT NULL AND curr.condition IS NOT NULL
+          AND NOT (c)-[:CAUTION_WITH]->(:Symptom {name: $sym})
         RETURN c.name AS care,
                c.kind AS kind,
                count(DISTINCT curr) AS transitions,
@@ -103,6 +104,7 @@ def trace_symptom_patterns(conn: Any, symptom_name: str) -> dict[str, Any]:
         ORDER BY avg_condition_delta DESC, transitions DESC
         LIMIT 3
         """,
+        {"sym": symptom_name},
     )
 
     return {
@@ -481,3 +483,177 @@ def search_episodes(conn: Any, query: str, limit: int = 10) -> list[dict[str, An
 
     scored.sort(key=lambda x: (x[0], x[1]["date"]), reverse=True)
     return [r for _, r in scored[:limit]]
+
+
+def ask_caregraph(conn: Any, question: str) -> dict[str, Any]:
+    """Run a 3-step explainable Relate multi-hop agent pipeline with Cypher trace."""
+    import time
+    from caregraph.parser import parse_journal_entry
+
+    q = (question or "").strip()
+    if not q:
+        raise ValueError("question is required")
+
+    trace: list[dict[str, Any]] = []
+    parsed_q = parse_journal_entry(q)
+    all_symptoms = list_symptoms(conn)
+
+    # Pick target symptom from question or fall back to top recorded symptom
+    target_sym = (
+        parsed_q["symptoms"][0]["name"]
+        if parsed_q["symptoms"]
+        else (all_symptoms[0]["name"] if all_symptoms else "Tinnitus")
+    )
+    q_low = q.lower()
+    for s in all_symptoms:
+        if s["name"].lower() in q_low:
+            target_sym = s["name"]
+            break
+
+    # Step 1: Relate Native FULLTEXT + VECTOR Hybrid Search
+    t0 = time.perf_counter()
+    hits = search_episodes(conn, q, limit=5)
+    t1_ms = round((time.perf_counter() - t0) * 1000, 2)
+    trace.append({
+        "step": 1,
+        "title": "Hybrid Memory Retrieval (FULLTEXT + VECTOR SEARCH)",
+        "cypher": (
+            "MATCH (e:Episode) SEARCH e IN (FULLTEXT INDEX ep_ft FOR $q LIMIT 15) SCORE AS ft_score\n"
+            "UNION / FUSED WITH\n"
+            "MATCH (e:Episode) SEARCH e IN (VECTOR INDEX ep_vec FOR $vec LIMIT 15) SCORE AS vec_score"
+        ),
+        "elapsed_ms": t1_ms,
+        "summary": f"Matched {len(hits)} relevant episode(s) for query.",
+        "evidence": [
+            f"{h['date']} [{','.join(h.get('match_sources') or ['match'])}] — {h['raw_note'][:80]}"
+            for h in hits[:3]
+        ],
+    })
+
+    # Step 2: Multi-Hop NEXT_DAY Causal, Sleep Contrast & Recovery Traversal
+    t1 = time.perf_counter()
+    patterns = trace_symptom_patterns(conn, target_sym)
+    t2_ms = round((time.perf_counter() - t1) * 1000, 2)
+    cmp = patterns.get("sleep_risk_comparison") or {}
+    prior = patterns.get("prior_day_triggers") or []
+    helpful = patterns.get("helpful_care") or []
+    step2_ev: list[str] = []
+    if cmp.get("low_sleep_rate_pct") is not None and cmp.get("normal_sleep_rate_pct") is not None:
+        rr = f" ({cmp['relative_risk']}x)" if cmp.get("relative_risk") is not None else ""
+        step2_ev.append(
+            f"Sleep <6h next-day {target_sym}: {cmp['low_sleep_rate_pct']}% ({cmp['low_sleep_hits']}/{cmp['low_sleep_days']}d) "
+            f"vs >=6h: {cmp['normal_sleep_rate_pct']}% ({cmp['normal_sleep_hits']}/{cmp['normal_sleep_days']}d){rr}"
+        )
+    for pt in prior[:2]:
+        step2_ev.append(
+            f"Prior-day {pt['prior_trigger']} -> {target_sym}: {pt['hits']}x (avg {pt['avg_next_day_severity']}/10; {', '.join((pt.get('paths') or [])[:2])})"
+        )
+    for hc in helpful[:2]:
+        step2_ev.append(
+            f"Recovery care {hc['care']}: next-day condition +{hc['avg_condition_delta']} (avg {hc['avg_next_condition']}/10)"
+        )
+    trace.append({
+        "step": 2,
+        "title": f"Multi-Hop Temporal & Recovery Reasoning ({target_sym})",
+        "cypher": (
+            "MATCH (t:Trigger)<-[:HAS_TRIGGER]-(prev:Episode)-[:NEXT_DAY]->(curr:Episode)-[r:HAS_SYMPTOM]->(s:Symptom {name: $sym})\n"
+            "WHERE r.severity >= 6 RETURN t.name, count(DISTINCT curr), avg(r.severity)"
+        ),
+        "elapsed_ms": t2_ms,
+        "summary": f"Traced {len(prior)} prior-day trigger chain(s) and {len(helpful)} recovery care pattern(s).",
+        "evidence": step2_ev,
+    })
+
+    # Step 3: Safety & Medication Interaction Check (CAUTION_WITH) + Doctor Brief Window
+    t2 = time.perf_counter()
+    cautions = check_care_interactions(conn)
+    brief = get_doctor_brief(conn, limit_days=14)
+    t3_ms = round((time.perf_counter() - t2) * 1000, 2)
+    mentioned_cares = {c["name"] for c in parsed_q.get("care_items", [])}
+    mentioned_trigs = {t["name"] for t in parsed_q.get("triggers", [])}
+    relevant_cautions = [
+        c for c in cautions
+        if c["symptom"] == target_sym or c["care_item"] in mentioned_cares or c["care_item"] in mentioned_trigs
+    ] or cautions
+    trace.append({
+        "step": 3,
+        "title": "Graph Safety & Clinician Window Check (CAUTION_WITH)",
+        "cypher": (
+            "MATCH (e1:Episode)-[:USED_CARE|HAS_TRIGGER]->(c)-[cw:CAUTION_WITH]->(s:Symptom)<-[r:HAS_SYMPTOM]-(e2:Episode)\n"
+            "WHERE e1.date <= e2.date RETURN c.name, s.name, cw.reason, e1.date, e2.date"
+        ),
+        "elapsed_ms": t3_ms,
+        "summary": f"Found {len(relevant_cautions)} active caution path(s) across 14-day brief window.",
+        "evidence": [
+            f"{c['care_item']} <-> {c['symptom']} ({c['co_occurrences']}x): {c['reason']}"
+            for c in relevant_cautions[:3]
+        ],
+    })
+
+    # Compose grounded, deterministic answer strictly from verified Cypher outputs
+    is_ko = any("\uac00" <= ch <= "\ud7a3" for ch in q)
+    ov = brief.get("overview") or {}
+    lines: list[str] = []
+    if is_ko:
+        lines.append(f"[{target_sym} 그래프 메모리 분석]")
+        if cmp.get("low_sleep_rate_pct") is not None and cmp.get("normal_sleep_rate_pct") is not None:
+            rr_txt = f" (약 {cmp['relative_risk']}배)" if cmp.get("relative_risk") is not None else ""
+            lines.append(
+                f"• 수면 인과: 6시간 미만 수면 다음날 {target_sym} 발생률은 {cmp['low_sleep_rate_pct']}%({cmp['low_sleep_hits']}/{cmp['low_sleep_days']}일)로, "
+                f"6시간 이상 수면 다음날 {cmp['normal_sleep_rate_pct']}%({cmp['normal_sleep_hits']}/{cmp['normal_sleep_days']}일) 대비 높습니다{rr_txt}."
+            )
+        if prior:
+            top_p = prior[0]
+            lines.append(
+                f"• 전날 주요 트리거: '{top_p['prior_trigger']}' 다음날 {target_sym}이 {top_p['hits']}회 발생했습니다 (평균 강도 {top_p['avg_next_day_severity']}/10)."
+            )
+        if relevant_cautions:
+            c0 = relevant_cautions[0]
+            lines.append(
+                f"• 복약·주의 경로: '{c0['care_item']}' ↔ '{c0['symptom']}' 주의 경로가 {c0['co_occurrences']}건 확인되었습니다 ({c0['reason']})."
+            )
+        if helpful:
+            h0 = helpful[0]
+            lines.append(
+                f"• 회복 패턴: '{h0['care']}' 기록 다음날 컨디션이 평균 +{h0['avg_condition_delta']} 상승했습니다 (다음날 평균 {h0['avg_next_condition']}/10)."
+            )
+        if ov.get("total_days"):
+            lines.append(
+                f"• 최근 {ov['total_days']}일 요약 ({ov.get('from_date')} ~ {ov.get('to_date')}): 평균 수면 {ov.get('avg_sleep')}h, 평균 피로 {ov.get('avg_fatigue')}/10."
+            )
+    else:
+        lines.append(f"Graph-Verified Analysis for {target_sym}:")
+        if cmp.get("low_sleep_rate_pct") is not None and cmp.get("normal_sleep_rate_pct") is not None:
+            rr_txt = f" ({cmp['relative_risk']}x higher)" if cmp.get("relative_risk") is not None else ""
+            lines.append(
+                f"- Sleep Risk Contrast: After <6h sleep, next-day {target_sym} occurred {cmp['low_sleep_rate_pct']}% ({cmp['low_sleep_hits']}/{cmp['low_sleep_days']}d) "
+                f"vs {cmp['normal_sleep_rate_pct']}% ({cmp['normal_sleep_hits']}/{cmp['normal_sleep_days']}d) after >=6h sleep{rr_txt}."
+            )
+        if prior:
+            top_p = prior[0]
+            lines.append(
+                f"- Top Delayed Trigger: Prior-day {top_p['prior_trigger']} preceded {target_sym} {top_p['hits']} times (avg severity {top_p['avg_next_day_severity']}/10)."
+            )
+        if relevant_cautions:
+            c0 = relevant_cautions[0]
+            lines.append(
+                f"- Safety Caution: {c0['care_item']} has a CAUTION_WITH path to {c0['symptom']} ({c0['co_occurrences']} co-occurrences) — {c0['reason']}"
+            )
+        if helpful:
+            h0 = helpful[0]
+            lines.append(
+                f"- Recovery Signal: {h0['care']} was followed by a +{h0['avg_condition_delta']} next-day condition delta (avg {h0['avg_next_condition']}/10)."
+            )
+        if ov.get("total_days"):
+            lines.append(
+                f"- 14-Day Window ({ov.get('from_date')} to {ov.get('to_date')}): {ov['total_days']} days logged, avg sleep {ov.get('avg_sleep')}h, avg fatigue {ov.get('avg_fatigue')}/10."
+            )
+
+    return {
+        "question": q,
+        "target_symptom": target_sym,
+        "answer": "\n".join(lines),
+        "total_elapsed_ms": round(t1_ms + t2_ms + t3_ms, 2),
+        "trace": trace,
+        "matched_episodes": hits,
+    }

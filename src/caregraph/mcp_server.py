@@ -10,6 +10,7 @@ from mcp.server.mcpserver import MCPServer
 from caregraph.db import log_episode, open_db, run_query
 from caregraph.parser import parse_journal_entry
 from caregraph.queries import (
+    ask_caregraph,
     check_care_interactions,
     get_doctor_brief,
     list_symptoms,
@@ -49,6 +50,14 @@ def search_health_memory(query: str, limit: int = 10) -> str:
     with open_db(read_only=True) as conn:
         rows = search_episodes(conn, query, limit=limit)
     return json.dumps(rows, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool()
+def ask_caregraph_agent(question: str) -> str:
+    """Answer a natural-language EN/KO health question with a 3-step Relate Cypher trace."""
+    with open_db(read_only=True) as conn:
+        res = ask_caregraph(conn, question)
+    return json.dumps(res, ensure_ascii=False, indent=2, default=str)
 
 
 @mcp.tool()

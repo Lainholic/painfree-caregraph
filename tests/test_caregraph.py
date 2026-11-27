@@ -6,9 +6,10 @@ from pathlib import Path
 import pytest
 
 from caregraph.db import log_episode, open_db, run_query
-from caregraph.mcp_server import run_readonly_cypher, search_health_memory
+from caregraph.mcp_server import ask_caregraph_agent, run_readonly_cypher, search_health_memory
 from caregraph.parser import normalize_painfree_records, parse_journal_entry, parse_journal_with_optional_ai
 from caregraph.queries import (
+    ask_caregraph,
     check_care_interactions,
     get_doctor_brief,
     get_graph_snapshot,
@@ -215,6 +216,25 @@ def test_web_http_endpoints(tmp_path: Path, monkeypatch):
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=5) as st_resp:
             st = json.loads(st_resp.read().decode("utf-8"))
             assert len(st["episodes"]) == 30
+
+        # 2b. /api/ask returns 3-step Cypher trace and grounded answer
+        ask_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/ask",
+            data=json.dumps({"question": "Why did my tinnitus spike? Is ibuprofen safe?"}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(ask_req, timeout=5) as ask_resp:
+            assert ask_resp.status == 200
+            ask_body = json.loads(ask_resp.read().decode("utf-8"))
+            assert ask_body["target_symptom"] == "Tinnitus"
+            assert len(ask_body["trace"]) == 3
+            assert "CAUTION_WITH" in ask_body["answer"]
+
+        # 2c. MCP ask_caregraph_agent supports Korean queries
+        ko_agent = json.loads(ask_caregraph_agent("이번 주 귀 울림 원인과 이부프로펜 주의점 알려줘"))
+        assert ko_agent["target_symptom"] == "Tinnitus"
+        assert "수면 인과" in ko_agent["answer"]
+        assert len(ko_agent["trace"]) == 3
 
         # 3. /api/import-painfree with scalar JSON 5 must return 400
         bad_pf = urllib.request.Request(

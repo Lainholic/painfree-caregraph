@@ -149,6 +149,19 @@
       </div>
 
       <div class="card">
+        <h2>Live Cypher Playground <span id="pgMeta" class="muted">(Run your own Cypher directly in Relate WASM)</span></h2>
+        <div id="pgPresets" class="chips"></div>
+        <textarea id="pgInput" rows="3" style="font-family: ui-monospace, Consolas, monospace; font-size:0.8rem;">MATCH (t:Trigger)&lt;-[:HAS_TRIGGER]-(prev:Episode)-[:NEXT_DAY]-&gt;(curr:Episode)-[r:HAS_SYMPTOM]-&gt;(s:Symptom)
+RETURN t.name AS trigger, prev.date AS prev_day, curr.date AS sym_day, s.name AS symptom, r.severity AS severity
+ORDER BY curr.date DESC LIMIT 8</textarea>
+        <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+          <button id="runPgBtn" class="btn" type="button">Run Cypher</button>
+          <span id="pgStats" class="muted"></span>
+        </div>
+        <pre id="pgOut" style="max-height:220px; overflow-y:auto;">Click "Run Cypher" or pick a preset above to query the live in-browser Relate graph.</pre>
+      </div>
+
+      <div class="card">
         <h2>What May Be Affecting You</h2>
         <div id="cautionBox"></div>
         <div id="patternBox"></div>
@@ -369,7 +382,7 @@
         }
 
         const cautions = rowsOf(
-          "MATCH (e:Episode)-[:USED_CARE|HAS_TRIGGER]->(c)-[cw:CAUTION_WITH]->(s:Symptom {name: $sym}) RETURN DISTINCT c.name AS care, s.name AS sym, cw.reason AS reason, e.date AS d ORDER BY e.date DESC",
+          "MATCH (e:Episode)-[:USED_CARE|HAS_TRIGGER]->(c)-[cw:CAUTION_WITH]->(s:Symptom {name: $sym}) RETURN c.name AS care, s.name AS sym, cw.reason AS reason, count(DISTINCT e) AS cnt, collect(DISTINCT e.date) AS dates ORDER BY cnt DESC",
           { sym: activeSym }
         );
         document.getElementById("kpiCautions").textContent = `${cautions.length} Alerts`;
@@ -377,8 +390,9 @@
         cBox.replaceChildren();
         for (const c of cautions) {
           const a = el("div", "insight warn");
-          a.appendChild(el("strong", "", `Caution: ${c.care} & ${c.sym}`));
-          a.appendChild(document.createTextNode(` — ${c.reason} (${c.d})`));
+          a.appendChild(el("strong", "", `Caution: ${c.care} & ${c.sym} (${c.cnt}x)`));
+          a.appendChild(document.createTextNode(` — ${c.reason}`));
+          a.appendChild(el("div", "muted", (c.dates || []).slice(0, 4).join(" · ")));
           cBox.appendChild(a);
         }
 
@@ -391,7 +405,8 @@
           { sym: activeSym }
         );
         const helpful = rowsOf(
-          "MATCH (c:Care)<-[:USED_CARE]-(prev:Episode)-[:NEXT_DAY]->(curr:Episode) WHERE prev.condition IS NOT NULL AND curr.condition IS NOT NULL RETURN c.name AS care, count(DISTINCT curr) AS n, round(avg(curr.condition - prev.condition)*10)/10 AS delta ORDER BY delta DESC LIMIT 2"
+          "MATCH (c:Care)<-[:USED_CARE]-(prev:Episode)-[:NEXT_DAY]->(curr:Episode) WHERE prev.condition IS NOT NULL AND curr.condition IS NOT NULL AND NOT (c)-[:CAUTION_WITH]->(:Symptom {name: $sym}) RETURN c.name AS care, count(DISTINCT curr) AS n, round(avg(curr.condition - prev.condition)*10)/10 AS delta ORDER BY delta DESC LIMIT 2",
+          { sym: activeSym }
         );
 
         const pBox = document.getElementById("patternBox");
@@ -668,6 +683,55 @@
       await seedAndBuild(wasmMod);
       document.getElementById("addStatus").textContent = "Demo reset to 14-day sample dataset.";
     });
+
+    const PG_PRESETS = [
+      {
+        label: "Delayed Triggers (NEXT_DAY)",
+        cypher: "MATCH (t:Trigger)<-[:HAS_TRIGGER]-(prev:Episode)-[:NEXT_DAY]->(curr:Episode)-[r:HAS_SYMPTOM]->(s:Symptom)\nRETURN t.name AS trigger, prev.date AS prev_day, curr.date AS sym_day, s.name AS symptom, r.severity AS severity\nORDER BY curr.date DESC LIMIT 8",
+      },
+      {
+        label: "Sleep Risk Contrast",
+        cypher: "MATCH (prev:Episode)-[:NEXT_DAY]->(curr:Episode)\nWHERE prev.sleep_hours IS NOT NULL\nOPTIONAL MATCH (curr)-[r:HAS_SYMPTOM]->(s:Symptom {name: 'Tinnitus'})\nRETURN prev.sleep_hours < 6.0 AS low_sleep, count(DISTINCT curr) AS next_days, count(DISTINCT r) AS tinnitus_hits",
+      },
+      {
+        label: "Medication Cautions",
+        cypher: "MATCH (e:Episode)-[:USED_CARE|HAS_TRIGGER]->(c)-[cw:CAUTION_WITH]->(s:Symptom)\nRETURN DISTINCT e.date AS date, c.name AS item, s.name AS symptom, cw.reason AS reason\nORDER BY e.date DESC",
+      },
+      {
+        label: "Full-Text Search (귀 울림)",
+        cypher: "MATCH (e:Episode)\nSEARCH e IN (FULLTEXT INDEX ep_ft FOR '귀 울림' LIMIT 5)\nSCORE AS score\nRETURN e.date AS date, round(score * 100) / 100 AS score, e.raw_note AS note",
+      },
+    ];
+
+    function runPlayground() {
+      if (!db) return;
+      const q = document.getElementById("pgInput").value.trim();
+      const outEl = document.getElementById("pgOut");
+      const statsEl = document.getElementById("pgStats");
+      if (!q) return;
+      const t0 = performance.now();
+      try {
+        const res = execCypher(q);
+        const ms = (performance.now() - t0).toFixed(2);
+        const rows = res.rows || [];
+        statsEl.textContent = `${rows.length} row(s) returned in ${ms} ms`;
+        outEl.textContent = JSON.stringify(rows, null, 2);
+      } catch (err) {
+        statsEl.textContent = "Query error";
+        outEl.textContent = err.message;
+      }
+    }
+
+    const pgBox = document.getElementById("pgPresets");
+    for (const pr of PG_PRESETS) {
+      const chip = el("span", "chip", pr.label);
+      chip.addEventListener("click", () => {
+        document.getElementById("pgInput").value = pr.cypher;
+        runPlayground();
+      });
+      pgBox.appendChild(chip);
+    }
+    document.getElementById("runPgBtn").addEventListener("click", runPlayground);
 
     document.getElementById("searchBtn").addEventListener("click", runSearch);
     document.getElementById("searchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });

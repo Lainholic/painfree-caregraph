@@ -19,6 +19,7 @@ from caregraph.parser import (
     parse_journal_with_optional_ai,
 )
 from caregraph.queries import (
+    ask_caregraph,
     check_care_interactions,
     get_doctor_brief,
     get_graph_snapshot,
@@ -179,6 +180,20 @@ class CareGraphHandler(BaseHTTPRequestHandler):
                     for rec in records:
                         log_episode(conn, **rec)
                 self._send_json({"ok": True, "imported": len(records)}, status=201)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=503)
+            return
+
+        if self.path == "/api/ask":
+            q = (data.get("question") or "").strip()
+            if not q:
+                self._send_json({"error": "question is required"}, status=400)
+                return
+            try:
+                with open_db(read_only=True) as conn:
+                    self._send_json(ask_caregraph(conn, q), status=200)
             except ValueError as exc:
                 self._send_json({"error": str(exc)}, status=400)
             except Exception as exc:

@@ -73,6 +73,12 @@
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.45); display: none; place-items: center; z-index: 50; padding: 16px; }
     .modal-backdrop.open { display: grid; }
     .modal { background: #fff; border-radius: 16px; max-width: 520px; width: 100%; padding: 22px; }
+    .agent-answer { background: #f0fdfa; border: 1px solid #99f6e4; border-left: 4px solid var(--teal); border-radius: 12px; padding: 13px 15px; white-space: pre-wrap; font-size: 0.88rem; margin-bottom: 12px; }
+    .trace-card { border: 1px solid var(--border); background: var(--soft); border-radius: 12px; padding: 11px 13px; margin-bottom: 9px; }
+    .trace-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; font-size: 0.84rem; margin-bottom: 4px; }
+    .trace-cypher { background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, Consolas, monospace; font-size: 0.74rem; overflow-x: auto; margin: 6px 0; white-space: pre-wrap; }
+    .prompt-chip { padding: 6px 11px; border-radius: 999px; font-size: 0.77rem; cursor: pointer; background: var(--soft); border: 1px solid var(--border); color: var(--text); }
+    .prompt-chip:hover { border-color: var(--teal); background: #f0fdfa; }
   </style>
 </head>
 <body>
@@ -138,6 +144,7 @@
     <section>
       <div class="tabs">
         <button id="tabInsightsBtn" class="tab-btn active">Calendar &amp; Insights</button>
+        <button id="tabAgentBtn" class="tab-btn">Ask CareGraph (Agent)</button>
         <button id="tabMapBtn" class="tab-btn">AI Memory Graph (Relate)</button>
       </div>
 
@@ -158,6 +165,20 @@
         <div class="card">
           <h2>14-Day Doctor Visit Summary</h2>
           <div id="briefBox"></div>
+        </div>
+      </div>
+
+      <div id="viewAgent" style="display:none;">
+        <div class="card">
+          <h2>Ask CareGraph Agent <span class="muted">(Explainable 3-step Relate Cypher Trace)</span></h2>
+          <div id="agentPrompts" class="chips"></div>
+          <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <input type="text" id="agentInput" placeholder="Ask in EN or KO: e.g. Why did my tinnitus spike? Is ibuprofen safe?" style="margin-bottom:0;" />
+            <button id="askAgentBtn" class="btn" type="button">Ask Agent</button>
+          </div>
+          <div id="agentMeta" class="muted" style="margin-bottom:8px;"></div>
+          <div id="agentAnswerBox"></div>
+          <div id="agentTraceBox"></div>
         </div>
       </div>
 
@@ -273,18 +294,64 @@
       tagBox.appendChild(b);
     }
 
-    document.getElementById("tabInsightsBtn").addEventListener("click", () => {
-      document.getElementById("tabInsightsBtn").classList.add("active");
-      document.getElementById("tabMapBtn").classList.remove("active");
-      document.getElementById("viewInsights").style.display = "block";
-      document.getElementById("viewMap").style.display = "none";
-    });
-    document.getElementById("tabMapBtn").addEventListener("click", () => {
-      document.getElementById("tabMapBtn").classList.add("active");
-      document.getElementById("tabInsightsBtn").classList.remove("active");
-      document.getElementById("viewMap").style.display = "block";
-      document.getElementById("viewInsights").style.display = "none";
-    });
+    function switchTab(name) {
+      const map = { insights: ["tabInsightsBtn", "viewInsights"], agent: ["tabAgentBtn", "viewAgent"], map: ["tabMapBtn", "viewMap"] };
+      for (const [k, [btnId, viewId]] of Object.entries(map)) {
+        document.getElementById(btnId).classList.toggle("active", k === name);
+        document.getElementById(viewId).style.display = k === name ? "block" : "none";
+      }
+    }
+    document.getElementById("tabInsightsBtn").addEventListener("click", () => switchTab("insights"));
+    document.getElementById("tabAgentBtn").addEventListener("click", () => switchTab("agent"));
+    document.getElementById("tabMapBtn").addEventListener("click", () => switchTab("map"));
+
+    const AGENT_PROMPTS = [
+      "Why did my tinnitus spike? Is ibuprofen safe?",
+      "이번 주 귀 울림 원인과 이부프로펜 주의점 알려줘",
+      "What helped my next-day condition recover?",
+      "Summarize my last 14 days for my ENT doctor",
+    ];
+    const promptBox = document.getElementById("agentPrompts");
+    for (const qText of AGENT_PROMPTS) {
+      const b = el("button", "prompt-chip", qText);
+      b.type = "button";
+      b.addEventListener("click", () => { document.getElementById("agentInput").value = qText; runAgentAsk(); });
+      promptBox.appendChild(b);
+    }
+    document.getElementById("askAgentBtn").addEventListener("click", runAgentAsk);
+    document.getElementById("agentInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runAgentAsk(); });
+
+    async function runAgentAsk() {
+      const q = document.getElementById("agentInput").value.trim();
+      const meta = document.getElementById("agentMeta");
+      const ansBox = document.getElementById("agentAnswerBox");
+      const trBox = document.getElementById("agentTraceBox");
+      if (!q) { meta.textContent = "Enter a question or tap a preset above."; return; }
+      meta.textContent = "Running 3-step Relate multi-hop trace...";
+      ansBox.replaceChildren(); trBox.replaceChildren();
+      try {
+        const res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q }) });
+        const out = await res.json();
+        if (!res.ok) throw new Error(out.error || "Agent query failed");
+        meta.textContent = `Target: ${out.target_symptom} · 3-step Relate Cypher completed in ${out.total_elapsed_ms} ms (read_only=True)`;
+        ansBox.appendChild(el("div", "agent-answer", out.answer));
+        for (const st of out.trace || []) {
+          const card = el("div", "trace-card");
+          const head = el("div", "trace-head");
+          head.appendChild(el("span", "", `Step ${st.step}: ${st.title}`));
+          head.appendChild(el("span", "pill", `${st.elapsed_ms} ms`));
+          card.appendChild(head);
+          card.appendChild(el("div", "muted", st.summary));
+          card.appendChild(el("div", "trace-cypher", st.cypher));
+          for (const ev of st.evidence || []) {
+            card.appendChild(el("div", "muted", "• " + ev));
+          }
+          trBox.appendChild(card);
+        }
+      } catch (err) {
+        meta.textContent = err.message;
+      }
+    }
 
     document.getElementById("entryDate").value = localTodayISO();
     document.getElementById("saveBtn").addEventListener("click", submitLog);
