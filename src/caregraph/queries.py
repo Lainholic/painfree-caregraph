@@ -218,8 +218,8 @@ def get_doctor_brief(conn: Any, limit_days: int = 14) -> dict[str, Any]:
         """
         MATCH (e:Episode)-[:HAS_SYMPTOM]->(s:Symptom)-[:ELIGIBLE_INFO]->(p:SupportProgram)
         WHERE e.date >= $cutoff
-        RETURN DISTINCT s.name AS symptom, p.name AS program, p.region AS region, p.summary AS summary
-        ORDER BY s.name ASC
+        RETURN DISTINCT s.name AS symptom, p.name AS program, p.region AS region, p.summary AS summary, p.url AS url
+        ORDER BY p.region DESC, s.name ASC
         """,
         {"cutoff": cutoff},
     )

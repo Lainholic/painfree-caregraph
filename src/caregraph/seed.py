@@ -87,22 +87,82 @@ def seed_database(db_path: str | Path | None = None, reset: bool = True) -> Path
                 {"item_name": item_name, "sym_name": sym_name, "reason": reason},
             )
 
-        # Support program reference edges (KR + US examples)
+        # Verified official support program reference edges (US + KR, with official source URLs)
         supports = [
-            ("Tinnitus", "KR National Health Insurance ENT / Hearing Aid Support", "KR", "Covers diagnostic audiometry and severe hearing-loss device subsidies."),
-            ("Neck & Shoulder Pain", "Hospital Charity Care / Patient Assistance (US)", "US", "Income-based hospital bill reduction and medication copay assistance."),
-            ("Lower Back Pain", "KR Catastrophic Medical Expense Support (재난적의료비)", "KR", "Supports high out-of-pocket inpatient/outpatient chronic care costs."),
+            (
+                "Tinnitus",
+                "HRSA Federally Qualified Health Centers (Sliding-Fee Clinics)",
+                "US",
+                "Income-based sliding-fee primary care and ENT referrals regardless of insurance status.",
+                "https://findahealthcenter.hrsa.gov/",
+            ),
+            (
+                "Tinnitus",
+                "HLAA & State Vocational Rehabilitation Hearing Support",
+                "US",
+                "State VR assistive-device aid and HLAA financial directories (Veterans may qualify via VA Audiology).",
+                "https://www.hearingloss.org/",
+            ),
+            (
+                "Tinnitus",
+                "KR NHIS Diagnostic Audiometry & Hearing Aid Subsidy",
+                "KR",
+                "Diagnostic audiometry is NHI-covered; hearing-aid subsidy (up to 1.31M KRW/5y) requires registered hearing disability (not tinnitus alone).",
+                "https://www.nhis.or.kr/",
+            ),
+            (
+                "Headache",
+                "HealthWell Foundation — Migraine Copay Fund",
+                "US",
+                "Copay/coinsurance grants for insured US migraine patients meeting FPL income limits when fund is open.",
+                "https://www.healthwellfoundation.org/fund/migraine/",
+            ),
+            (
+                "Neck & Shoulder Pain",
+                "IRS Section 501(r) Nonprofit Hospital Financial Assistance (Charity Care)",
+                "US",
+                "Federal tax-exempt mandate requiring ~60% of US hospitals to offer income-based bill discounts or waivers (FAP).",
+                "https://www.irs.gov/charities-non-profits/charitable-organizations/section-501r-requirements-for-hospitals",
+            ),
+            (
+                "Lower Back Pain",
+                "NeedyMeds Patient Assistance & Free Clinic Directory",
+                "US",
+                "Nonprofit clearinghouse covering 7,000+ prescription PAPs and sliding-scale pain/primary-care clinics.",
+                "https://www.needymeds.org/",
+            ),
+            (
+                "Lower Back Pain",
+                "KR NHIS Catastrophic Medical Expense Support (재난적의료비)",
+                "KR",
+                "Applies to inpatient musculoskeletal care meeting income/burden criteria (outpatient is limited to severe diseases; manual therapy excluded).",
+                "https://www.nhis.or.kr/",
+            ),
+            (
+                "Indigestion",
+                "SSA Medicare Extra Help (Part D Low-Income Subsidy)",
+                "US",
+                "Lowers Medicare Part D prescription premiums, deductibles, and copays for eligible low-income beneficiaries.",
+                "https://www.ssa.gov/medicare/part-d-extra-help",
+            ),
+            (
+                "Dizziness",
+                "HRSA Sliding-Fee Health Centers & IRS 501(r) Hospital FAP",
+                "US",
+                "Income-adjusted outpatient workups at HRSA clinics and charity-care bill relief at nonprofit hospitals.",
+                "https://findahealthcenter.hrsa.gov/",
+            ),
         ]
-        for sym_name, prog_name, region, summary in supports:
+        for sym_name, prog_name, region, summary, url in supports:
             run_query(
                 conn,
                 """
                 MERGE (s:Symptom {name: $sym_name})
                 MERGE (p:SupportProgram {name: $prog_name})
-                SET p.region = $region, p.summary = $summary
+                SET p.region = $region, p.summary = $summary, p.url = $url
                 MERGE (s)-[:ELIGIBLE_INFO]->(p)
                 """,
-                {"sym_name": sym_name, "prog_name": prog_name, "region": region, "summary": summary},
+                {"sym_name": sym_name, "prog_name": prog_name, "region": region, "summary": summary, "url": url},
             )
 
         # Return resolved path

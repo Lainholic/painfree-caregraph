@@ -128,7 +128,9 @@ def test_persistent_rl_native_indexes_multihop_and_readonly_mcp(tmp_path: Path, 
         # Doctor brief must only include support programs matching symptoms in the 14-day window (2026-12-20 has only Tinnitus)
         brief = get_doctor_brief(conn, limit_days=14)
         assert brief["overview"]["from_date"] >= "2026-12-07"
-        assert [p["symptom"] for p in brief["support_programs"]] == ["Tinnitus"]
+        assert set(p["symptom"] for p in brief["support_programs"]) == {"Tinnitus"}
+        assert any(p["region"] == "US" and (p.get("url") or "").startswith("https://") for p in brief["support_programs"])
+        assert any(p["region"] == "KR" and (p.get("url") or "").startswith("https://") for p in brief["support_programs"])
 
     monkeypatch.setenv("CAREGRAPH_DB_PATH", str(db_file))
     ro_rows = json.loads(run_readonly_cypher("MATCH (t:Tag {name: 'eye twitch'}) RETURN t.name AS name"))

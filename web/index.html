@@ -532,13 +532,38 @@
       const ov = b.overview || {};
       const syms = (b.top_symptoms || []).map(s => `${s.symptom} (${s.days}d, peak ${s.peak_severity}/10)`).join(", ");
       const cares = (b.care_used || []).map(c => `${c.care} (${c.uses}x)`).join(", ");
-      const progs = (b.support_programs || []).map(p => `[${p.region}] ${p.program}`).join(" · ");
       const card = el("div", "entry-card");
       card.appendChild(el("div", "", `Period: ${ov.from_date || "-"} to ${ov.to_date || "-"} (${ov.total_days || 0} days logged)`));
       card.appendChild(el("div", "", `Average Sleep: ${ov.avg_sleep ?? "-"}h · Average Fatigue: ${ov.avg_fatigue ?? "-"}/10`));
       card.appendChild(el("div", "", `Main Symptoms: ${syms || "-"}`));
       card.appendChild(el("div", "", `Care & Meds: ${cares || "-"}`));
-      card.appendChild(el("div", "muted", `Support Programs: ${progs || "-"}`));
+      const progWrap = el("div", "muted", "");
+      progWrap.style.marginTop = "8px";
+      progWrap.appendChild(el("strong", "", "Financial & Care Support References (verify official eligibility):"));
+      const progs = b.support_programs || [];
+      if (!progs.length) {
+        progWrap.appendChild(el("div", "", "None matched in current 14-day window."));
+      } else {
+        for (const p of progs) {
+          const row = el("div", "", "");
+          row.style.marginTop = "4px";
+          row.appendChild(el("span", "pill", `${p.region} · ${p.symptom}`));
+          if (p.url && /^https?:\/\//.test(p.url)) {
+            const a = el("a", "", p.program);
+            a.href = p.url;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.style.color = "var(--teal)";
+            a.style.fontWeight = "600";
+            row.appendChild(a);
+          } else {
+            row.appendChild(el("strong", "", p.program));
+          }
+          if (p.summary) row.appendChild(document.createTextNode(` — ${p.summary}`));
+          progWrap.appendChild(row);
+        }
+      }
+      card.appendChild(progWrap);
       box.appendChild(card);
     }
 
@@ -674,7 +699,7 @@
         `Main Symptoms: ${(b.top_symptoms || []).map(s => `${s.symptom} (${s.days}d, avg ${s.avg_severity}/10, peak ${s.peak_severity}/10)`).join(", ") || "-"}`,
         `Care & Meds: ${(b.care_used || []).map(c => `${c.care} (${c.uses}x)`).join(", ") || "-"}`,
         `Active Cautions: ${(b.cautions || []).map(c => `${c.care_item} + ${c.symptom} (${c.co_occurrences}x)`).join("; ") || "None"}`,
-        `Support Programs: ${(b.support_programs || []).map(p => `[${p.region}] ${p.program}`).join("; ") || "None"}`,
+        `Support Programs (reference only, verify eligibility): ${(b.support_programs || []).map(p => `[${p.region}] ${p.program}${p.url ? " (" + p.url + ")" : ""}`).join("; ") || "None"}`,
       ];
       return lines.join("\n");
     }
