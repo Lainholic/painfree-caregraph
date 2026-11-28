@@ -169,6 +169,8 @@ def extract_with_optional_llm(note: str) -> tuple[dict[str, Any] | None, str]:
         return None, "no_api_key"
 
     model = os.environ.get("CAREGRAPH_GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", model):
+        return None, "invalid_model"
     prompt = (
         "Extract health journal entities as strict JSON with keys: "
         "symptoms ([{name, category, severity(1-10)}]), "

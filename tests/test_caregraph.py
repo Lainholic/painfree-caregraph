@@ -55,6 +55,11 @@ def test_optional_ai_reports_missing_key_honestly(monkeypatch):
     disabled = parse_journal_with_optional_ai("Slept 5h, tinnitus 7/10", use_ai=False)
     assert disabled["ai_status"] == "disabled"
 
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-test-only")
+    monkeypatch.setenv("CAREGRAPH_GEMINI_MODEL", "../bad/path")
+    bad_model = parse_journal_with_optional_ai("Slept 5h, tinnitus 7/10", use_ai=True)
+    assert bad_model["ai_status"] == "invalid_model"
+
 
 def test_same_day_merge_state_preservation_and_atomic_validation(tmp_path: Path):
     db_file = tmp_path / "merge_care.rl"
@@ -248,7 +253,7 @@ def test_web_http_endpoints(tmp_path: Path, monkeypatch):
             urllib.request.urlopen(bad_pf, timeout=5)
         assert exc.value.code == 400
 
-        # 4. /api/import-rl without Origin must return 403
+        # 4. /api/import-rl without Origin or with spoofed DNS-rebinding Host/Origin must return 403
         no_orig = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/import-rl",
             data=db_file.read_bytes(),
@@ -256,6 +261,31 @@ def test_web_http_endpoints(tmp_path: Path, monkeypatch):
         with pytest.raises(urllib.error.HTTPError) as exc2:
             urllib.request.urlopen(no_orig, timeout=5)
         assert exc2.value.code == 403
+
+        rebind = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/import-rl",
+            data=db_file.read_bytes(),
+            headers={"Host": f"attacker.example:{port}", "Origin": f"http://attacker.example:{port}"},
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_rb:
+            urllib.request.urlopen(rebind, timeout=5)
+        assert exc_rb.value.code == 403
+
+        # 4b. Non-object JSON or non-string fields on /api/ask and /api/log must return clean 400
+        for ep, body_bytes in [
+            ("/api/ask", b"[]"),
+            ("/api/ask", json.dumps({"question": 123}).encode()),
+            ("/api/log", b"[]"),
+            ("/api/log", json.dumps({"note": ["bad"]}).encode()),
+        ]:
+            bad_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}{ep}",
+                data=body_bytes,
+                headers={"Content-Type": "application/json"},
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc_bad:
+                urllib.request.urlopen(bad_req, timeout=5)
+            assert exc_bad.value.code == 400
 
         # 5. /api/import-rl with valid local Origin must return 200 and create .bak
         ok_rl = urllib.request.Request(

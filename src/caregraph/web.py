@@ -116,13 +116,19 @@ class CareGraphHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/import-rl":
-            host = self.headers.get("Host", "")
-            origin = self.headers.get("Origin", "")
-            allowed = {f"http://{host}", f"http://127.0.0.1:{host.split(':')[-1]}", f"http://localhost:{host.split(':')[-1]}"}
-            raw_bytes = self.rfile.read(length)
-            if not origin or origin not in allowed:
+            port = self.server.server_port
+            host = (self.headers.get("Host") or "").strip().lower()
+            origin = (self.headers.get("Origin") or "").strip().lower()
+            allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+            allowed_origins = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
+            if host not in allowed_hosts or not origin or origin not in allowed_origins:
+                # Drain small unread payloads (<=256KB) so HTTP clients receive 403 cleanly without TCP RST
+                if length <= 262144:
+                    self.rfile.read(length)
+                self.close_connection = True
                 self._send_json({"error": "Forbidden or missing local Origin"}, status=403)
                 return
+            raw_bytes = self.rfile.read(length)
             tmp_path = None
             target = get_db_path()
             try:
@@ -187,7 +193,14 @@ class CareGraphHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/ask":
-            q = (data.get("question") or "").strip()
+            if not isinstance(data, dict):
+                self._send_json({"error": "JSON body must be an object"}, status=400)
+                return
+            raw_q = data.get("question")
+            if raw_q is not None and not isinstance(raw_q, str):
+                self._send_json({"error": "question must be a string"}, status=400)
+                return
+            q = (raw_q or "").strip()
             if not q:
                 self._send_json({"error": "question is required"}, status=400)
                 return
@@ -203,6 +216,15 @@ class CareGraphHandler(BaseHTTPRequestHandler):
         if self.path != "/api/log":
             self._send_json({"error": "Not found"}, status=404)
             return
+
+        if not isinstance(data, dict):
+            self._send_json({"error": "JSON body must be an object"}, status=400)
+            return
+
+        for field in ("note", "date", "mood"):
+            if data.get(field) is not None and not isinstance(data.get(field), str):
+                self._send_json({"error": f"{field} must be a string"}, status=400)
+                return
 
         note = (data.get("note") or "").strip()
         if not note:
