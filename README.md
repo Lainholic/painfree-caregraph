@@ -1,19 +1,33 @@
 # PainFree CareGraph
 
-**Local-First Personal Health Journal & Multi-Hop Memory Graph powered by [Relate](https://github.com/relatedb/relate) (`relatedb/relate` v1.3.0)**
+Local-first personal health journal and multi-hop memory graph powered by [Relate](https://github.com/relatedb/relate) (`relatedb/relate` v1.3.0), MCP, and zero-backend WebAssembly.
 
-PainFree CareGraph turns 10-second daily health check-ins (sleep, fatigue, condition, tinnitus, headache, neck/back pain, indigestion, triggers, medications, supplements, and `#tags`) into a single local `.rl` graph database. It runs **100% locally** via embedded Relate + MCP + Web UI, and also ships a **zero-install browser demo** powered by `@relate/relate-wasm`.
+- **Demo Video (59s FHD):** https://youtu.be/m7ti620GTek
+- **Zero-Install Live Demo (Relate WASM on GitHub Pages):** https://lainholic.github.io/painfree-caregraph/
+- **Public Repository:** https://github.com/Lainholic/painfree-caregraph
 
-- **Zero-Install Live Demo (GitHub Pages / Relate WASM):** `https://lainholic.github.io/painfree-caregraph/` (or open `/wasm` locally)
+## Use case
 
-## Why a Graph Database (Relate)?
+Everyday health logs fail when they stay as flat notes or isolated vector chunks: patients miss delayed next-day triggers (such as `<6h` sleep or late caffeine leading to next-day tinnitus), medication side-effect loops (such as frequent NSAIDs aggravating tinnitus or indigestion), and which care routines actually improve next-day recovery.
 
-Flat health logs and isolated vector chunks miss delayed causal chains across days. PainFree CareGraph models each day as an `:Episode` connected via exact calendar `[:NEXT_DAY]` edges, typed `:Symptom` / `:Trigger` / `:State` / `:Care` / `:Tag` nodes, `[:CAUTION_WITH]` safety paths, and vector-matched `[:SIMILAR_TO]` edges:
+PainFree CareGraph turns a 10-second daily check-in (EN/KO) into a private on-device graph database that connects:
+- **Temporal chains:** `(:Episode)-[:NEXT_DAY]->(:Episode)`
+- **Delayed causes:** `(:Trigger)<-[:HAS_TRIGGER]-(prev)-[:NEXT_DAY]->(curr)-[:HAS_SYMPTOM]->(:Symptom)`
+- **Sleep risk contrast:** `<6h` sleep vs `>=6h` sleep next-day symptom rates directly in Cypher
+- **Safety & care guidance:** `(:Care|Trigger)-[:CAUTION_WITH]->(:Symptom)` and `(:Symptom)-[:ELIGIBLE_INFO]->(:SupportProgram)` (verified US/KR public assistance references with official URLs)
+- **Cross-episode memory:** `(:Episode)-[:SIMILAR_TO]->(:Episode)` via Relate native vector search
 
-- **Delayed Trigger Tracing:** `(Trigger)<-[:HAS_TRIGGER]-(prev)-[:NEXT_DAY]->(curr)-[:HAS_SYMPTOM]->(Symptom)`
-- **Sleep Risk Contrast:** Compares next-day symptom probability after `<6h` sleep vs `>=6h` sleep directly in Cypher
-- **Recovery Pattern Analysis:** Aggregates next-day condition delta after `:Care` items (e.g., Magnesium, Rest, Physical Therapy)
-- **Bilingual Native Hybrid Search:** Combines Relate 1.3 `CREATE FULLTEXT INDEX` + `CREATE VECTOR INDEX` + Cypher 25 `SEARCH` for EN/KO queries without external servers
+## How it uses Relate
+
+- **Mode:** **Single file (`.rl`)** for the local Python + MCP + Web app, plus **in-browser WebAssembly (`@relate/relate-wasm` v1.3.0)** for the zero-install live demo.
+- **Why this mode:** Personal health notes are deeply sensitive and belong on the user's own device with zero external database server or cloud signup. A single `.rl` file makes local persistence, portable backup/restore (`/api/export-rl`, `/api/import-rl`), and judge inspection trivial—while the WASM build lets anyone test Cypher queries and multi-hop graphs directly in a browser tab.
+- **What the graph models:**
+  - **Nodes:** `:Episode` (date, sleep_hours, fatigue, condition, mood, raw_note, search_terms, 32-dim `embedding`), `:Symptom`, `:Trigger`, `:State`, `:Care`, `:Tag`, `:SupportProgram`
+  - **Relationships:** `:NEXT_DAY`, `:HAS_SYMPTOM {severity}`, `:HAS_TRIGGER {intensity}`, `:HAS_STATE {value}`, `:USED_CARE {note}`, `:HAS_TAG`, `:CAUTION_WITH {reason}`, `:SIMILAR_TO {score}`, `:ELIGIBLE_INFO`
+  - **Relate 1.3.0 Native Capabilities:**
+    - `CREATE FULLTEXT INDEX ep_ft` (`fulltext-2.0`) + `CREATE VECTOR INDEX ep_vec` (`vector-2026.08`, cosine) queried via Cypher 25 `SEARCH`
+    - Engine-level `read_only=True` connections for all Web GET endpoints, `Ask CareGraph` agent traces, and MCP `run_readonly_cypher`
+    - Browser-side `@relate/relate-wasm@1.3.0` with live `FULLTEXT INDEX` and an interactive Cypher Playground
 
 ## Live Screenshots
 
@@ -29,8 +43,8 @@ Flat health logs and isolated vector chunks miss delayed causal chains across da
 
 ```
 +--------------------------------------------+
-|  Interactive Web UI (web/index.html)       |  <-- Zero-XSS DOM, 30-day Heatmap, Bezier SVG Graph
-|  Zero-Backend WASM UI (docs/index.html)    |  <-- @relate/relate-wasm@1.3.0 in browser
+|  Interactive Web UI (web/index.html)       |  <-- Zero-XSS DOM, 30-day Heatmap, Ask Agent, SVG Graph
+|  Zero-Backend WASM UI (docs/index.html)    |  <-- @relate/relate-wasm@1.3.0 + Live Cypher Playground
 +--------------------------------------------+
                     | HTTP (127.0.0.1:8787)
                     v
@@ -38,6 +52,7 @@ Flat health logs and isolated vector chunks miss delayed causal chains across da
 | CareGraph Engine (src/caregraph/*.py)      | <--> | Local MCP Server (stdio)          |
 |  - Bilingual EN/KO Parser & Negation Guard |      | - log_health_entry                |
 |  - Relate FULLTEXT + VECTOR Hybrid SEARCH  |      | - search_health_memory            |
+|  - Ask CareGraph 3-Step Cypher Trace       |      | - ask_caregraph_agent             |
 |  - Multi-Hop NEXT_DAY & Recovery Cypher    |      | - trace_symptom / check_cautions  |
 |  - 14-Day Clinician Doctor Brief           |      | - doctor_brief / readonly_cypher  |
 +--------------------------------------------+      +-----------------------------------+
@@ -46,7 +61,9 @@ Flat health logs and isolated vector chunks miss delayed causal chains across da
    [ data/local_caregraph.rl ]  (auto-seeded from committed data/sample_painfree_care.rl)
 ```
 
-## Quick Start
+## Setup and run
+
+**Prerequisites:** Python `>=3.10` (no external database server or API key required).
 
 ### Windows (PowerShell)
 ```powershell
@@ -54,13 +71,13 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip install -e .
 
-# 1. Run automated test suite
+# 1. Run automated test suite (verifies .rl persistence, native indexes, multi-hop Cypher, MCP, HTTP)
 .\.venv\Scripts\python.exe -m pytest -v
 
 # 2. Launch the interactive Web UI (http://127.0.0.1:8787 and /wasm)
 .\.venv\Scripts\python.exe -m caregraph.web
 
-# 3. (Optional) Refresh the committed 30-day sample .rl graph
+# 3. (Optional) Regenerate the committed 30-day sample .rl graph
 .\.venv\Scripts\python.exe -m caregraph.seed
 
 # 4. Run the local MCP server (stdio)
@@ -76,6 +93,21 @@ python3 -m venv .venv
 .venv/bin/python -m caregraph.web
 ```
 
+## Where the data lives
+
+- **Committed inspectable Relate store:** `data/sample_painfree_care.rl` (30 days of multi-domain episodes, native `ep_ft` + `ep_vec` indexes, `NEXT_DAY` chains, `CAUTION_WITH` safety edges, and verified US/KR `SupportProgram` nodes).
+- **Local runtime store (gitignored):** `data/local_caregraph.rl` (automatically copied from `data/sample_painfree_care.rl` on first launch; overridable via `CAREGRAPH_DB_PATH`).
+
+Inspect the committed `.rl` file directly in Python:
+```python
+import relate
+conn = relate.connect("data/sample_painfree_care.rl", read_only=True)
+cur = conn.cursor()
+cur.execute("MATCH (t:Trigger)<-[:HAS_TRIGGER]-(prev:Episode)-[:NEXT_DAY]->(curr:Episode)-[r:HAS_SYMPTOM]->(s:Symptom {name: 'Tinnitus'}) RETURN t.name AS trigger, count(DISTINCT curr) AS hits ORDER BY hits DESC")
+print([dict(r) for r in cur.fetchall()])
+conn.close()
+```
+
 ## MCP Client Configuration (Claude Desktop / Cursor)
 
 ```json
@@ -89,32 +121,21 @@ python3 -m venv .venv
 }
 ```
 
-**Exposed MCP Tools:**
+**Exposed MCP Tools (8):**
 1. `log_health_entry(note, date?)` — Parse EN/KO free-text note and persist to `.rl`
 2. `search_health_memory(query, limit?)` — Hybrid `FULLTEXT` + `VECTOR` `SEARCH` over health episodes
 3. `ask_caregraph_agent(question)` — Answer EN/KO natural-language health questions with a 3-step Relate Cypher trace (`SEARCH` -> `NEXT_DAY` -> `CAUTION_WITH`)
 4. `get_recorded_symptoms()` — List recorded symptoms with episode counts and severity stats
 5. `trace_symptom(symptom_name)` — Multi-hop same-day, prior-day, sleep-contrast, and care-recovery insights
 6. `check_cautions()` — Detect `CAUTION_WITH` medication/trigger interaction paths within a realistic window
-7. `doctor_brief(days?)` — Clinician-ready summary scoped to the active calendar window
+7. `doctor_brief(days?)` — Clinician-ready summary scoped to the active calendar window with verified US/KR support links
 8. `run_readonly_cypher(cypher)` — Arbitrary Cypher execution protected by Relate engine-level `read_only=True`
 
 ## Tech Stack Statement
 
-- **Relate Capabilities Used (`relate-db` v1.3.0 & `@relate/relate-wasm` v1.3.0):**
-  - Single-file `.rl` persistent storage (`data/sample_painfree_care.rl` + local `data/local_caregraph.rl`)
-  - Native `CREATE FULLTEXT INDEX` (`fulltext-2.0`) and `CREATE VECTOR INDEX` (`vector-2026.08`, 32-dim cosine) queried via Cypher 25 `SEARCH`
-  - Engine-level `read_only=True` connections for Web GET handlers and `run_readonly_cypher`
-  - Multi-hop temporal & causal traversals (`NEXT_DAY`, `CAUTION_WITH`, `SIMILAR_TO`, `ELIGIBLE_INFO`)
-  - Browser-side WebAssembly graph execution (`docs/index.html` / `/wasm`)
-- **Third-Party Libraries:** Python standard library (`http.server`, `re`, `json`, `urllib`), `mcp` (Model Context Protocol Python SDK), `pytest`
-- **AI Tools:** Fully functional **100% offline with zero API keys** using deterministic EN/KO parsing and local 32-dim concept embeddings. Optional opt-in Gemini REST extraction (`GEMINI_API_KEY`, default model `gemini-4-hydrogen`, configurable via `CAREGRAPH_GEMINI_MODEL`) is triggered **only** when the user explicitly checks `Use Gemini AI` in the UI.
-
-## Environment Variables
-
-- `CAREGRAPH_DB_PATH`: Override the `.rl` database file path (defaults to `data/local_caregraph.rl`)
-- `GEMINI_API_KEY`: Optional key used only when explicitly opted in via the UI checkbox
-- `CAREGRAPH_GEMINI_MODEL`: Optional Gemini model override (defaults to `gemini-4-hydrogen`)
+- **Relate Capabilities (`relate-db` v1.3.0 & `@relate/relate-wasm` v1.3.0):** Single-file `.rl` store, `CREATE FULLTEXT INDEX`, `CREATE VECTOR INDEX`, Cypher 25 `SEARCH`, engine-level `read_only=True`, multi-hop temporal/safety traversals, browser WASM runtime.
+- **Third-Party Libraries:** Python standard library (`http.server`, `re`, `json`, `urllib`), `mcp` (Model Context Protocol Python SDK), `pytest`.
+- **AI Tools:** Runs **100% offline with zero API keys** via deterministic EN/KO parsing and local 32-dim concept embeddings. Optional opt-in Gemini extraction (`GEMINI_API_KEY`, default `gemini-4-hydrogen`, configurable via `CAREGRAPH_GEMINI_MODEL`) runs only if explicitly checked in the UI.
 
 ## License
 
