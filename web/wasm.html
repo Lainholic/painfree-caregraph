@@ -64,6 +64,13 @@
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
     details { margin-top: 10px; font-size: 0.8rem; color: var(--muted); }
     pre { background: var(--soft); border: 1px solid var(--border); border-radius: 10px; padding: 10px; overflow-x: auto; max-width: 100%; color: var(--text); font-size: 0.76rem; }
+    .mode-switch { display: inline-flex; background: var(--soft); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 3px; }
+    .mode-btn { background: transparent; border: none; border-radius: 7px; padding: 5px 10px; font-size: 0.76rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+    .mode-btn.active { background: var(--text); color: #fff; }
+    .mode-banner { max-width: 1240px; margin: 12px auto 0; padding: 0 24px; }
+    @media (max-width: 960px) { .mode-banner { padding: 0 14px; } }
+    .mode-banner-inner { background: #f0fdfa; border: 1px solid #ccfbf1; color: #115e59; border-radius: 10px; padding: 8px 13px; font-size: 0.78rem; }
+    body.patient-mode .judge-only { display: none !important; }
   </style>
 </head>
 <body>
@@ -76,13 +83,23 @@
       </div>
     </div>
     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <div class="mode-switch" role="group" aria-label="View mode">
+        <button id="modePatientBtn" type="button" class="mode-btn">Patient View</button>
+        <button id="modeFullBtn" type="button" class="mode-btn active">Full View</button>
+      </div>
       <span id="wasmBadge" class="sub">Loading on-device engine...</span>
       <button id="resetBtn" class="btn-ghost" type="button">Reset Demo</button>
       <a href="https://github.com/Lainholic/painfree-caregraph" target="_blank" rel="noopener" class="btn-ghost">GitHub</a>
     </div>
   </header>
 
-  <section class="summary-strip">
+  <div class="mode-banner">
+    <div id="modeBannerText" class="mode-banner-inner">
+      Full View (for judges &amp; graph explorers): shows live Relate WASM graph, Cypher Playground, and query timings. Switch to Patient View for a calm everyday check-in.
+    </div>
+  </div>
+
+  <section class="summary-strip judge-only">
     <div class="stat-card"><div class="stat-label">Engine &amp; Storage</div><div id="kpiMode" class="stat-val">Relate WASM</div></div>
     <div class="stat-card"><div class="stat-label">Logged Days / Avg Sleep</div><div id="kpiSleep" class="stat-val">-</div></div>
     <div class="stat-card"><div class="stat-label">Viewing Symptom</div><div id="kpiSym" class="stat-val">Tinnitus</div></div>
@@ -111,7 +128,7 @@
         <div id="addStatus" class="muted" style="margin-top:8px;"></div>
       </div>
 
-      <div class="card">
+      <div class="card judge-only">
         <h2>Search Memory (EN / KO)</h2>
         <div style="display:flex; gap:6px; margin-bottom:10px;">
           <input type="text" id="searchInput" placeholder="e.g. 귀 울림, tinnitus, coffee, ibuprofen" style="margin-bottom:0;" />
@@ -129,7 +146,7 @@
         <div id="dayDetail" class="muted">Tap any day tile to inspect that day's Relate Episode.</div>
       </div>
 
-      <div class="card">
+      <div class="card judge-only">
         <h2>Connection Map <span id="queryTiming" class="muted"></span></h2>
         <div id="chips" class="chips"></div>
         <div id="graphWrap">
@@ -149,7 +166,7 @@
         </details>
       </div>
 
-      <div class="card">
+      <div class="card judge-only">
         <h2>Live Cypher Playground <span id="pgMeta" class="muted">(Run your own Cypher directly in Relate WASM)</span></h2>
         <div id="pgPresets" class="chips"></div>
         <textarea id="pgInput" rows="3" style="font-family: ui-monospace, Consolas, monospace; font-size:0.8rem;">MATCH (t:Trigger)&lt;-[:HAS_TRIGGER]-(prev:Episode)-[:NEXT_DAY]-&gt;(curr:Episode)-[r:HAS_SYMPTOM]-&gt;(s:Symptom)
@@ -736,6 +753,20 @@ ORDER BY curr.date DESC LIMIT 8</textarea>
 
     document.getElementById("searchBtn").addEventListener("click", runSearch);
     document.getElementById("searchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
+
+    function applyViewMode(mode) {
+      const isPatient = mode === "patient";
+      document.body.classList.toggle("patient-mode", isPatient);
+      document.getElementById("modePatientBtn").classList.toggle("active", isPatient);
+      document.getElementById("modeFullBtn").classList.toggle("active", !isPatient);
+      document.getElementById("modeBannerText").textContent = isPatient
+        ? "Patient View (calm everyday mode): simplified to quick check-in, color heatmap, and key alerts. Switch to Full View anytime to explore the Relate graph and Live Cypher Playground."
+        : "Full View (for judges & graph explorers): shows live Relate WASM graph, Cypher Playground, and query timings. Switch to Patient View for a calm everyday check-in.";
+      try { localStorage.setItem("caregraph_wasm_view_mode", isPatient ? "patient" : "full"); } catch (_e) {}
+    }
+    document.getElementById("modePatientBtn").addEventListener("click", () => applyViewMode("patient"));
+    document.getElementById("modeFullBtn").addEventListener("click", () => applyViewMode("full"));
+    try { applyViewMode(localStorage.getItem("caregraph_wasm_view_mode") === "patient" ? "patient" : "full"); } catch (_e) { applyViewMode("full"); }
 
     boot();
   </script>

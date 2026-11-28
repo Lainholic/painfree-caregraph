@@ -16,6 +16,7 @@ PainFree CareGraph turns a 10-second daily check-in (EN/KO) into a private on-de
 - **Sleep risk contrast:** `<6h` sleep vs `>=6h` sleep next-day symptom rates directly in Cypher
 - **Safety & care guidance:** `(:Care|Trigger)-[:CAUTION_WITH]->(:Symptom)` and `(:Symptom)-[:ELIGIBLE_INFO]->(:SupportProgram)` (verified US/KR public assistance references with official URLs)
 - **Cross-episode memory:** `(:Episode)-[:SIMILAR_TO]->(:Episode)` via Relate native vector search
+- **Dual-audience UX (`Patient View` / `Full View` toggle):** Designed for both everyday patients (a calm 10-second check-in and color calendar) and judges/explorers (full Relate 1.3 multi-hop insights, Cypher traces, interactive memory graph, and Live Cypher Playground).
 
 ## How it uses Relate
 
