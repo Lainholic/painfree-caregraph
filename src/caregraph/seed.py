@@ -122,7 +122,7 @@ def seed_database(db_path: str | Path | None = None, reset: bool = True) -> Path
                 "IRS Section 501(r) Nonprofit Hospital Financial Assistance (Charity Care)",
                 "US",
                 "Federal tax-exempt mandate requiring ~60% of US hospitals to offer income-based bill discounts or waivers (FAP).",
-                "https://www.irs.gov/charities-non-profits/charitable-organizations/section-501r-requirements-for-hospitals",
+                "https://www.irs.gov/charities-non-profits/financial-assistance-policy-and-emergency-medical-care-policy-section-501r4",
             ),
             (
                 "Lower Back Pain",
@@ -140,10 +140,10 @@ def seed_database(db_path: str | Path | None = None, reset: bool = True) -> Path
             ),
             (
                 "Indigestion",
-                "SSA Medicare Extra Help (Part D Low-Income Subsidy)",
+                "Medicare Extra Help (Part D Low-Income Subsidy)",
                 "US",
                 "Lowers Medicare Part D prescription premiums, deductibles, and copays for eligible low-income beneficiaries.",
-                "https://www.ssa.gov/medicare/part-d-extra-help",
+                "https://www.medicare.gov/basics/costs/help/drug-costs",
             ),
             (
                 "Dizziness",
